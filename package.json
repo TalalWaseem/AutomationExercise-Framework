@@ -1,0 +1,26 @@
+
+{
+  "name": "automationexercise-framework",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Playwright TypeScript UI, API and integration automation framework",
+  "scripts": {
+    "test": "playwright test",
+    "test:ui": "playwright test tests/ui",
+    "test:api": "playwright test tests/api --project=api",
+    "test:integration": "playwright test tests/integration",
+    "test:chromium": "playwright test --project=chromium",
+    "test:firefox": "playwright test --project=firefox",
+    "test:headed": "playwright test --headed",
+    "test:debug": "playwright test --debug",
+    "report": "playwright show-report",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@playwright/test": "INSTALLED_VERSION",
+    "@types/node": "INSTALLED_VERSION",
+    "dotenv": "INSTALLED_VERSION",
+    "tsx": "INSTALLED_VERSION",
+    "typescript": "INSTALLED_VERSION"
+  }
+}
