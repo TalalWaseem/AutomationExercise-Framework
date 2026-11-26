@@ -11,7 +11,9 @@ export class CartPage extends BasePage {
     constructor(page: Page) {
         super(page);
 
-        this.cartRows = page.locator('#cart_info_table tbody tr');
+        this.cartRows = page.locator(
+            '#cart_info_table tbody tr'
+        );
 
         this.productNames = page.locator(
             '#cart_info_table .cart_description h4 a'
@@ -23,36 +25,71 @@ export class CartPage extends BasePage {
     }
 
     // Navigate to shopping cart
-    async openCartPage() {
+    async openCartPage(): Promise<void> {
         await this.navigate('/view_cart');
     }
 
+    // Get all product names currently displayed in the cart
+    private async getCartProductNames(): Promise<string[]> {
+
+        const names = await this.productNames.allInnerTexts();
+
+        return names.map(name => name.trim());
+    }
+
     // Verify expected products are present exactly once
-    async verifyCartContainsProducts(expectedProducts: string[]) {
+    async verifyCartContainsProducts(
+        expectedProducts: string[]
+    ): Promise<void> {
 
-        await expect(this.cartRows).toHaveCount(expectedProducts.length);
+        const actualProducts = await this.getCartProductNames();
 
-        for (const productName of expectedProducts) {
+        console.log('\n========== CART PRODUCT VERIFICATION ==========');
+        console.log('Expected products:', expectedProducts);
+        console.log('Actual products:', actualProducts);
 
-            await expect(
-                this.productNames.filter({
-                    hasText: productName
-                })
-            ).toHaveCount(1);
+        expect(
+            actualProducts.length,
+            'Unexpected number of products in the cart.'
+        ).toBe(expectedProducts.length);
 
-        }
+        expect(
+            [...actualProducts].sort(),
+            'Cart products do not match the expected products.'
+        ).toEqual([...expectedProducts].sort());
+
+        // Ensure there are no duplicate product names
+        expect(
+            new Set(actualProducts).size,
+            'Duplicate products were found in the cart.'
+        ).toBe(actualProducts.length);
+
+        console.log('Cart products verified successfully.');
+        console.log('========== CART PRODUCT VERIFICATION COMPLETED ==========\n');
     }
 
     // Verify cart is not empty
-    async verifyCartIsNotEmpty() {
+    async verifyCartIsNotEmpty(): Promise<void> {
+
         await expect(this.cartRows.first()).toBeVisible();
+
+        const count = await this.cartRows.count();
+
+        expect(
+            count,
+            'The shopping cart is empty.'
+        ).toBeGreaterThan(0);
     }
 
     // Remove a specific product from the cart
-    async removeProduct(productName: string) {
+    async removeProduct(productName: string): Promise<void> {
+
+        console.log(`Removing "${productName}" from cart...`);
 
         const productLink = this.productNames.filter({
-            hasText: productName
+            hasText: new RegExp(
+                `^${productName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`
+            )
         });
 
         await expect(productLink).toHaveCount(1);
@@ -66,62 +103,77 @@ export class CartPage extends BasePage {
         );
 
         await expect(removeButton).toBeVisible();
-
         await removeButton.click();
 
+        // Wait until the product row is removed from the DOM
         await expect(productRow).toHaveCount(0);
+
+        console.log(`"${productName}" removed successfully.`);
     }
 
     // Verify that a product has been removed
-    async verifyProductRemoved(productName: string) {
+    async verifyProductRemoved(
+        productName: string
+    ): Promise<void> {
+
+        const productLink = this.productNames.filter({
+            hasText: new RegExp(
+                `^${productName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`
+            )
+        });
 
         await expect(
-            this.productNames.filter({
-                hasText: productName
-            })
+            productLink,
+            `"${productName}" should no longer exist in the cart.`
         ).toHaveCount(0);
+
+        console.log(
+            `Verified: "${productName}" is no longer in the cart.`
+        );
     }
 
     // Verify remaining products in the cart
     async verifyCartContainsRemainingProducts(
         expectedProducts: string[]
-    ) {
+    ): Promise<void> {
 
-        if (expectedProducts.length === 0) {
-            await expect(this.cartRows).toHaveCount(0);
-            return;
-        }
+        const actualProducts = await this.getCartProductNames();
 
-        await expect(this.cartRows).toHaveCount(
-            expectedProducts.length
-        );
+        console.log('\n========== REMAINING CART VERIFICATION ==========');
+        console.log('Expected remaining products:', expectedProducts);
+        console.log('Actual remaining products:', actualProducts);
 
-        for (const productName of expectedProducts) {
+        expect(
+            [...actualProducts].sort(),
+            'Remaining cart products do not match expectations.'
+        ).toEqual([...expectedProducts].sort());
 
-            await expect(
-                this.productNames.filter({
-                    hasText: productName
-                })
-            ).toHaveCount(1);
+        expect(
+            new Set(actualProducts).size,
+            'Duplicate products were found among remaining cart products.'
+        ).toBe(actualProducts.length);
 
-        }
+        console.log('Remaining cart products verified successfully.');
+        console.log('========== REMAINING CART VERIFICATION COMPLETED ==========\n');
     }
 
     // Verify product quantity in cart
     async verifyProductQuantity(
         productName: string,
         expectedQuantity: number
-    ) {
+    ): Promise<void> {
 
         const productLink = this.productNames.filter({
-            hasText: productName
+            hasText: new RegExp(
+                `^${productName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`
+            )
         });
+
+        await expect(productLink).toHaveCount(1);
 
         const productRow = productLink.locator(
             'xpath=ancestor::tr'
         );
-
-        await expect(productLink).toHaveCount(1);
 
         const quantityButton = productRow.locator(
             '.cart_quantity button'
@@ -130,13 +182,16 @@ export class CartPage extends BasePage {
         await expect(quantityButton).toHaveText(
             String(expectedQuantity)
         );
+
+        console.log(
+            `Verified quantity for "${productName}": ${expectedQuantity}`
+        );
     }
 
     // Convert displayed currency into a numeric amount
     private parseCurrency(value: string): number {
 
-        // Extract the first numeric currency value
-        // Examples: Rs. 500 => 500, Rs. 1,500 => 1500
+        // Supports Rs. 500, Rs. 1,500 and Rs. 500.50
         const match = value.match(/[\d,]+(?:\.\d+)?/);
 
         if (!match) {
@@ -145,7 +200,6 @@ export class CartPage extends BasePage {
             );
         }
 
-        // Remove thousands separators
         const numericValue = Number(
             match[0].replace(/,/g, '')
         );
@@ -160,9 +214,9 @@ export class CartPage extends BasePage {
     }
 
     // Verify product total calculations for all cart rows
-    async verifyCartTotalCalculations() {
+    async verifyCartTotalCalculations(): Promise<void> {
 
-        await expect(this.cartRows.first()).toBeVisible();
+        await this.verifyCartIsNotEmpty();
 
         const rowCount = await this.cartRows.count();
 
@@ -196,7 +250,7 @@ export class CartPage extends BasePage {
                 '.cart_total p'
             ).innerText();
 
-            // Parse values into numbers
+            // Parse values
             const unitPrice = this.parseCurrency(priceText);
 
             const quantity = Number(
@@ -248,5 +302,4 @@ export class CartPage extends BasePage {
 
         console.log('\n========== CART VERIFICATION COMPLETED ==========\n');
     }
-
 }

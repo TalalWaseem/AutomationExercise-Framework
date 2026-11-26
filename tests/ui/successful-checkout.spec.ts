@@ -2,7 +2,7 @@
 import { test } from '../../src/fixtures/ui.fixture';
 import { createUser } from '../../src/test-data/userFactory';
 
-test('TC-10: Verify successful checkout and order placement', async ({
+test('TC-12: Verify successful checkout and order placement', async ({
     homePage,
     loginPage,
     signupPage,
@@ -86,14 +86,14 @@ test('TC-10: Verify successful checkout and order placement', async ({
 
         await checkoutPage.verifyOrderConfirmation();
 
-        console.log('TC-10 completed successfully.');
+        console.log('TC-12 completed successfully.');
 
     } finally {
 
         // STEP 11: Delete test account
         if (accountCreated) {
 
-            console.log('Starting TC-10 account cleanup...');
+            console.log('Starting TC-12 account cleanup...');
 
             try {
 
@@ -145,13 +145,13 @@ test('TC-10: Verify successful checkout and order placement', async ({
                 await signupPage.deleteAccount();
 
                 console.log(
-                    'TC-10 test account deleted successfully.'
+                    'TC-12 test account deleted successfully.'
                 );
 
             } catch (cleanupError) {
 
                 console.warn(
-                    'TC-10 account cleanup failed. Manual cleanup may be required.',
+                    'TC-12 account cleanup failed. Manual cleanup may be required.',
                     cleanupError
                 );
             }

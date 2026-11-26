@@ -1,45 +1,51 @@
 
 import { test } from '../../src/fixtures/ui.fixture';
 
-test('TC-06: Remove a product from cart and verify remaining products', async ({
-    homePage,
-    productPage,
-    cartPage
-}) => {
+test(
+    'TC-06: Remove a specific product from the cart and verify remaining products',
+    async ({ homePage, productPage, cartPage }) => {
 
-    // Products to add
-    const products = ['Blue Top', 'Men Tshirt'];
+        const productsToAdd = ['Blue Top', 'Men Tshirt'];
 
-    // Step 1: Open homepage
-    await homePage.openHomePage();
+        const productToRemove = 'Blue Top';
 
-    // Step 2: Verify homepage
-    await homePage.verifyHomePageLoaded();
+        const expectedRemainingProducts = ['Men Tshirt'];
 
-    // Step 3: Navigate to Products page
-    await productPage.openProductsPage();
+        // Open homepage
+        await homePage.openHomePage();
 
-    // Step 4: Add first product
-    await productPage.addProductToCart(products[0]);
+        await homePage.verifyHomePageLoaded();
 
-    // Step 5: Add second product
-    await productPage.addProductToCart(products[1]);
+        // Open products page
+        await productPage.openProductsPage();
 
-    // Step 6: Open shopping cart
-    await cartPage.openCartPage();
+        // Add products
+        for (const productName of productsToAdd) {
+            await productPage.addProductToCart(productName);
+        }
 
-    // Step 7: Verify both products are present
-    await cartPage.verifyCartContainsProducts(products);
+        // Verify actual cart contents
+        await cartPage.openCartPage();
 
-    // Step 8: Remove Blue Top
-    await cartPage.removeProduct('Blue Top');
+        await cartPage.verifyCartContainsProducts(
+            productsToAdd
+        );
 
-    // Step 9: Verify Blue Top is removed
-    await cartPage.verifyProductRemoved('Blue Top');
+        // Remove selected product
+        await cartPage.removeProduct(productToRemove);
 
-    // Step 10: Verify Men Tshirt remains
-    await cartPage.verifyCartContainsRemainingProducts([
-        'Men Tshirt'
-    ]);
+        // Verify removal
+        await cartPage.verifyProductRemoved(
+            productToRemove
+        );
 
-});
+        // Verify remaining product
+        await cartPage.verifyCartContainsRemainingProducts(
+            expectedRemainingProducts
+        );
+
+        console.log(
+            'TC-06 completed: Product removal verified successfully.'
+        );
+    }
+);

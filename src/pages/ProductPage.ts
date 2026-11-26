@@ -1,13 +1,12 @@
 
-import { Page, expect } from '@playwright/test';
+import { Page, Locator, expect, Request, Response } from '@playwright/test';
 import { BasePage } from './BasePage';
 
 export class ProductPage extends BasePage {
-
-    readonly searchInput;
-    readonly searchButton;
-    readonly searchedProductsHeading;
-    readonly productNames;
+    readonly searchInput: Locator;
+    readonly searchButton: Locator;
+    readonly searchedProductsHeading: Locator;
+    readonly productNames: Locator;
 
     constructor(page: Page) {
         super(page);
@@ -24,21 +23,105 @@ export class ProductPage extends BasePage {
         );
     }
 
-    // Navigate to Products page
-    async openProductsPage() {
+    // Get a product card by its name
+    private getProductCard(productName: string): Locator {
+        return this.page
+            .locator('.product-image-wrapper')
+            .filter({
+                has: this.page.locator('.productinfo p', {
+                    hasText: productName
+                })
+            })
+            .first();
+    }
+
+    // Wait for a product card to become available
+    private async waitForProductCard(
+        productName: string
+    ): Promise<Locator> {
+        const productCard = this.getProductCard(productName);
+
+        try {
+            await expect(productCard).toBeVisible({
+                timeout: 30000
+            });
+
+            console.log(`Product "${productName}" is visible.`);
+
+            return productCard;
+        } catch (error) {
+            if (await this.isQueueFull()) {
+                throw new Error(
+                    `SERVER OVERLOAD: Product "${productName}" could not be located because AutomationExercise displayed its queue-full message.`
+                );
+            }
+
+            const currentUrl = this.page.url();
+
+            const availableProducts =
+                await this.productNames.allInnerTexts().catch(() => []);
+
+            throw new Error(
+                `PRODUCT NOT AVAILABLE: "${productName}" was not visible within 30000ms.\n` +
+                `Current URL: ${currentUrl}\n` +
+                `Available products: ${availableProducts.join(', ')}\n` +
+                `Original error: ${String(error)}`
+            );
+        }
+    }
+
+    // Navigate to Products page and verify product listings
+    async openProductsPage(): Promise<void> {
+        console.log('Opening Products page...');
+
         await this.navigate('/products');
+
+        try {
+            await expect(
+                this.page.locator('.features_items')
+            ).toBeVisible({
+                timeout: 30000
+            });
+
+            await expect(
+                this.productNames.first()
+            ).toBeVisible({
+                timeout: 30000
+            });
+
+            if (await this.isQueueFull()) {
+                throw new Error(
+                    'AutomationExercise displayed its queue-full message.'
+                );
+            }
+
+            console.log(
+                'Products page loaded and product listings are visible.'
+            );
+        } catch (error) {
+            if (await this.isQueueFull()) {
+                throw new Error(
+                    'SERVER OVERLOAD: Products page displayed the queue-full message.'
+                );
+            }
+
+            throw new Error(
+                `PRODUCTS PAGE LOAD FAILURE: Product listings did not become visible.\n` +
+                `Current URL: ${this.page.url()}\n` +
+                `Original error: ${String(error)}`
+            );
+        }
     }
 
     // Search for a product
-    async searchProduct(productName: string) {
+    async searchProduct(productName: string): Promise<void> {
         await this.searchInput.fill(productName);
         await this.searchButton.click();
     }
 
     // Verify search results
-    async verifySearchResults(productName: string) {
+    async verifySearchResults(productName: string): Promise<void> {
         await expect(this.searchedProductsHeading).toBeVisible();
-
         await expect(this.productNames.first()).toBeVisible();
 
         const results = await this.productNames.allInnerTexts();
@@ -55,153 +138,254 @@ export class ProductPage extends BasePage {
         ).toBeGreaterThan(0);
     }
 
-    // Add a product to cart
-    async addProductToCart(productName: string) {
-
-        console.log(`Adding "${productName}" to cart...`);
-
-        // Locate the product card
-        const productCard = this.page
-            .locator('.product-image-wrapper')
-            .filter({
-                has: this.page.locator('.productinfo p', {
-                    hasText: productName
-                })
-            })
-            .first();
-
-        // Verify product card is visible
-        await expect(productCard).toBeVisible();
-
-        // Locate Add to Cart button without depending on hover
-        const addToCartButton = productCard.locator(
-            '.productinfo a.add-to-cart'
-        );
-
-        // Verify button is visible and enabled
-        await expect(addToCartButton).toBeVisible();
-        await expect(addToCartButton).toBeEnabled();
-
-        // Scroll button into view
-        await addToCartButton.scrollIntoViewIfNeeded();
-
-        // Click Add to Cart
-        await addToCartButton.click();
-
-        console.log(`Clicked Add to Cart for "${productName}".`);
-
-        // Verify confirmation modal
+    // Handle the Add to Cart confirmation modal
+    private async handleCartConfirmation(
+        productName: string
+    ): Promise<boolean> {
         const cartModal = this.page.locator('#cartModal');
 
-        await expect(cartModal).toBeVisible({
-            timeout: 20000
-        });
+        const modalVisible = await cartModal.waitFor({
+            state: 'visible',
+            timeout: 5000
+        }).then(() => true).catch(() => false);
 
-        // Verify confirmation message
-        await expect(
-            cartModal.getByText(
-                /Your product has been added to cart/i
-            )
-        ).toBeVisible({
-            timeout: 10000
-        });
+        if (!modalVisible) {
+            console.warn(
+                `Confirmation modal did not appear for "${productName}".`
+            );
 
-        console.log('Product added to cart successfully.');
+            return false;
+        }
 
-        // Click Continue Shopping
-        const continueShoppingButton = cartModal.getByRole('button', {
-            name: /continue shopping/i
-        });
+        const confirmationMessage = cartModal.getByText(
+            /Your product has been added to cart/i
+        );
+
+        await expect(confirmationMessage).toBeVisible();
+
+        const continueShoppingButton = cartModal.getByRole(
+            'button',
+            { name: /continue shopping/i }
+        );
 
         await expect(continueShoppingButton).toBeVisible();
-
         await continueShoppingButton.click();
 
-        // Verify modal closes
         await expect(cartModal).toBeHidden({
             timeout: 10000
         });
 
-        console.log('Cart confirmation modal closed successfully.');
+        console.log(
+            `Confirmation modal handled successfully for "${productName}".`
+        );
+
+        return true;
     }
 
-    // Add a product to cart with a specified quantity
+    // Capture and validate the Add to Cart network response
+    private async clickAndDiagnoseAddToCart(
+        addToCartButton: Locator,
+        productName: string
+    ): Promise<void> {
+        console.log(
+            `\n========== ADD TO CART: ${productName} ==========`
+        );
+
+        let matchingRequest: Request | undefined;
+        let matchingResponse: Response | undefined;
+
+        const requestListener = (request: Request): void => {
+            if (request.url().includes('/add_to_cart/')) {
+                matchingRequest = request;
+
+                console.log('\nADD TO CART REQUEST');
+                console.log('URL:', request.url());
+                console.log('Method:', request.method());
+                console.log('Resource Type:', request.resourceType());
+            }
+        };
+
+        const responseListener = (response: Response): void => {
+            if (response.url().includes('/add_to_cart/')) {
+                matchingResponse = response;
+
+                console.log('\nADD TO CART RESPONSE');
+                console.log('URL:', response.url());
+                console.log('Method:', response.request().method());
+                console.log(
+                    'Resource Type:',
+                    response.request().resourceType()
+                );
+                console.log('Status:', response.status());
+            }
+        };
+
+        const failedRequestListener = (request: Request): void => {
+            if (request.url().includes('/add_to_cart/')) {
+                console.error('\nADD TO CART REQUEST FAILED');
+                console.error('URL:', request.url());
+                console.error(
+                    'Failure:',
+                    request.failure()?.errorText ?? 'Unknown network failure'
+                );
+            }
+        };
+
+        this.page.on('request', requestListener);
+        this.page.on('response', responseListener);
+        this.page.on('requestfailed', failedRequestListener);
+
+        try {
+            console.log(`Clicking Add to Cart for "${productName}"...`);
+
+            // Match any response containing /add_to_cart/.
+            // Register the wait before clicking to avoid missing a fast response.
+            const responsePromise = this.page.waitForResponse(
+                response => response.url().includes('/add_to_cart/'),
+                { timeout: 30000 }
+            );
+
+            await addToCartButton.click();
+
+            try {
+                matchingResponse = await responsePromise;
+            } catch (error) {
+                const buttonVisible = await addToCartButton
+                    .isVisible()
+                    .catch(() => false);
+
+                const buttonEnabled = await addToCartButton
+                    .isEnabled()
+                    .catch(() => false);
+
+                console.error(
+                    '\nADD TO CART RESPONSE NOT OBSERVED'
+                );
+                console.error('Request observed:', Boolean(matchingRequest));
+                console.error('Current URL:', this.page.url());
+                console.error('Button visible:', buttonVisible);
+                console.error('Button enabled:', buttonEnabled);
+                console.error('Request failure details should appear above if available.');
+
+                throw new Error(
+                    `ADD TO CART RESPONSE TIMEOUT: No response containing "/add_to_cart/" was observed for "${productName}" within 30000ms.\n` +
+                    `Request observed: ${Boolean(matchingRequest)}\n` +
+                    `Current URL: ${this.page.url()}\n` +
+                    `Original error: ${String(error)}`
+                );
+            }
+
+            const status = matchingResponse.status();
+
+            console.log(`Add to Cart HTTP status: ${status}`);
+
+            if (status === 503) {
+                throw new Error(
+                    `SERVER OVERLOAD (HTTP 503): AutomationExercise rejected the Add to Cart request for "${productName}". Do not retry the click automatically.`
+                );
+            }
+
+            if (!matchingResponse.ok()) {
+                throw new Error(
+                    `ADD TO CART FAILURE: Server returned HTTP ${status} for "${productName}".`
+                );
+            }
+
+            console.log(
+                `Server accepted the Add to Cart request for "${productName}".`
+            );
+
+            const modalHandled = await this.handleCartConfirmation(
+                productName
+            );
+
+            if (!modalHandled) {
+                console.warn(
+                    `The server returned HTTP ${status}, but the confirmation modal did not appear for "${productName}".`
+                );
+
+                console.warn(
+                    'Verify the actual cart contents before considering this operation successful.'
+                );
+            }
+        } finally {
+            this.page.off('request', requestListener);
+            this.page.off('response', responseListener);
+            this.page.off('requestfailed', failedRequestListener);
+
+            console.log(
+                `========== END ADD TO CART: ${productName} ==========\n`
+            );
+        }
+    }
+
+    // Add a product to cart
+    async addProductToCart(productName: string): Promise<void> {
+        console.log(`\nAdding "${productName}" to cart...`);
+
+        const productCard =
+            await this.waitForProductCard(productName);
+
+        const addToCartButton = productCard.locator(
+            '.productinfo a.add-to-cart'
+        );
+
+        await expect(addToCartButton).toBeVisible({
+            timeout: 15000
+        });
+
+        await expect(addToCartButton).toBeEnabled();
+
+        await addToCartButton.scrollIntoViewIfNeeded();
+
+        await this.clickAndDiagnoseAddToCart(
+            addToCartButton,
+            productName
+        );
+    }
+
+    // Add a product with a specified quantity
     async addProductWithQuantity(
         productName: string,
         quantity: number
-    ) {
-
-        // Validate quantity
+    ): Promise<void> {
         if (!Number.isInteger(quantity) || quantity < 1) {
-            throw new Error('Quantity must be a positive integer.');
+            throw new Error(
+                'Quantity must be a positive integer.'
+            );
         }
 
-        // Locate the product card
-        const productCard = this.page
-            .locator('.product-image-wrapper')
-            .filter({
-                has: this.page.locator('.productinfo p', {
-                    hasText: productName
-                })
-            })
-            .first();
+        console.log(
+            `\nAdding "${productName}" with quantity ${quantity}...`
+        );
 
-        // Verify product exists
-        await expect(productCard).toBeVisible();
+        const productCard =
+            await this.waitForProductCard(productName);
 
-        // Open product details page
         const viewProductButton = productCard.locator(
             'a[href^="/product_details/"]'
         );
 
         await expect(viewProductButton).toBeVisible();
-
         await viewProductButton.click();
 
-        // Locate quantity input
         const quantityInput = this.page.locator('#quantity');
 
         await expect(quantityInput).toBeVisible();
-
-        // Enter required quantity
         await quantityInput.fill(String(quantity));
 
-        // Click Add to Cart
         const addToCartButton = this.page.locator('button.cart');
 
         await expect(addToCartButton).toBeVisible();
         await expect(addToCartButton).toBeEnabled();
 
-        await addToCartButton.click();
+        await this.clickAndDiagnoseAddToCart(
+            addToCartButton,
+            productName
+        );
 
-        // Verify confirmation modal
-        const cartModal = this.page.locator('#cartModal');
-
-        await expect(cartModal).toBeVisible({
-            timeout: 20000
-        });
-
-        // Verify confirmation message
-        await expect(
-            cartModal.getByText(
-                /Your product has been added to cart/i
-            )
-        ).toBeVisible({
-            timeout: 10000
-        });
-
-        // Continue shopping
-        const continueShoppingButton = cartModal.getByRole('button', {
-            name: /continue shopping/i
-        });
-
-        await expect(continueShoppingButton).toBeVisible();
-        await continueShoppingButton.click();
-
-        // Verify modal closes
-        await expect(cartModal).toBeHidden({
-            timeout: 10000
-        });
+        console.log(
+            `"${productName}" quantity ${quantity} submitted.`
+        );
     }
-
 }

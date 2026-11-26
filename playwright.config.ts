@@ -7,11 +7,11 @@ export default defineConfig({
     // Test directory
     testDir: './tests',
 
-    // Run tests sequentially
+    // Run tests sequentially to reduce server pressure
     fullyParallel: false,
     workers: 1,
 
-    // Automatically retry failed tests up to 2 times
+    // Retry failed tests twice
     retries: 2,
 
     // Maximum test execution time
@@ -24,10 +24,11 @@ export default defineConfig({
 
     // Shared browser settings
     use: {
+
         // Application URL
         baseURL: process.env.BASE_URL || 'https://automationexercise.com',
 
-        // Visible browser locally, headless browser in GitHub Actions
+        // Visible browser locally, headless in GitHub Actions
         headless: process.env.CI ? true : false,
 
         // Capture debugging evidence
@@ -36,12 +37,13 @@ export default defineConfig({
         trace: 'on-first-retry',
 
         // Action and navigation timeouts
-        actionTimeout: 15000,
-        navigationTimeout: 120000,
+        actionTimeout: 20000,
+        navigationTimeout: 60000,
     },
 
-    // HTML report
+    // HTML and terminal reporting
     reporter: [
+        ['list'],
         ['html', {
             outputFolder: 'playwright-report',
             open: 'never',

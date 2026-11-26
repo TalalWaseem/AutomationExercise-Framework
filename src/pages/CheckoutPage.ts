@@ -1,6 +1,7 @@
 
 import { Page, Locator, expect } from '@playwright/test';
 import { BasePage } from './BasePage';
+import { User } from '../types/user.types';
 
 export class CheckoutPage extends BasePage {
 
@@ -8,6 +9,10 @@ export class CheckoutPage extends BasePage {
     readonly proceedToCheckoutButton: Locator;
     readonly checkoutHeading: Locator;
     readonly placeOrderButton: Locator;
+
+    // Delivery and billing address locators
+    readonly deliveryAddress: Locator;
+    readonly billingAddress: Locator;
 
     // Payment form locators
     readonly nameOnCard: Locator;
@@ -38,6 +43,10 @@ export class CheckoutPage extends BasePage {
             { exact: true }
         );
 
+        // Delivery and billing address locators
+        this.deliveryAddress = page.locator('#address_delivery');
+        this.billingAddress = page.locator('#address_invoice');
+
         // Payment form locators
         this.nameOnCard = page.locator('[data-qa="name-on-card"]');
         this.cardNumber = page.locator('[data-qa="card-number"]');
@@ -55,7 +64,7 @@ export class CheckoutPage extends BasePage {
         );
     }
 
-    // TC-09 and TC-10: Proceed to checkout
+    // TC-09: Proceed to checkout
     async proceedToCheckout() {
 
         await expect(this.proceedToCheckoutButton).toBeVisible({
@@ -74,18 +83,75 @@ export class CheckoutPage extends BasePage {
 
         console.log('Verifying checkout review page...');
 
-        // Detect server queue-full response before checking headings
         await this.assertNoQueueFull();
 
-        // Verify checkout heading
         await expect(this.checkoutHeading.first()).toBeVisible({
             timeout: 15000
         });
 
-        // Verify Place Order button
         await expect(this.placeOrderButton).toBeVisible();
 
         console.log('Checkout review page loaded successfully.');
+    }
+
+    // TC-10: Verify delivery address
+    async verifyDeliveryAddress(user: User) {
+
+        console.log('Verifying delivery address...');
+
+        await this.assertNoQueueFull();
+
+        await expect(this.deliveryAddress).toBeVisible({
+            timeout: 15000
+        });
+
+        await this.verifyAddressDetails(
+            this.deliveryAddress,
+            user,
+            'Delivery'
+        );
+
+        console.log('Delivery address verified successfully.');
+    }
+
+    // TC-10: Verify billing address
+    async verifyBillingAddress(user: User) {
+
+        console.log('Verifying billing address...');
+
+        await this.assertNoQueueFull();
+
+        await expect(this.billingAddress).toBeVisible({
+            timeout: 15000
+        });
+
+        await this.verifyAddressDetails(
+            this.billingAddress,
+            user,
+            'Billing'
+        );
+
+        console.log('Billing address verified successfully.');
+    }
+
+    // Shared address verification logic
+    private async verifyAddressDetails(
+        addressLocator: Locator,
+        user: User,
+        addressType: string
+    ) {
+
+        await expect(addressLocator).toContainText(user.firstname);
+        await expect(addressLocator).toContainText(user.lastname);
+        await expect(addressLocator).toContainText(user.address1);
+        await expect(addressLocator).toContainText(user.address2);
+        await expect(addressLocator).toContainText(user.city);
+        await expect(addressLocator).toContainText(user.state);
+        await expect(addressLocator).toContainText(user.zipcode);
+        await expect(addressLocator).toContainText(user.country);
+        await expect(addressLocator).toContainText(user.mobile_number);
+
+        console.log(`${addressType} address details match test user data.`);
     }
 
     // Open payment form
@@ -115,7 +181,7 @@ export class CheckoutPage extends BasePage {
         console.log('Payment form loaded successfully.');
     }
 
-    // TC-09: Submit payment with missing information
+    // TC-11: Submit payment with missing information
     async submitPaymentWithMissingInformation() {
 
         await this.verifyPaymentFormLoaded();
@@ -142,7 +208,7 @@ export class CheckoutPage extends BasePage {
         );
     }
 
-    // TC-10: Fill payment details with test data
+    // TC-12: Fill payment details with test data
     async fillPaymentDetails() {
 
         await this.verifyPaymentFormLoaded();
@@ -169,7 +235,7 @@ export class CheckoutPage extends BasePage {
         console.log('All payment fields filled successfully.');
     }
 
-    // TC-10: Submit payment
+    // TC-12: Submit payment
     async submitPayment() {
 
         await expect(this.payAndConfirmButton).toBeVisible({
@@ -178,7 +244,6 @@ export class CheckoutPage extends BasePage {
 
         await expect(this.payAndConfirmButton).toBeEnabled();
 
-        // Ensure the button is in the viewport
         await this.payAndConfirmButton.scrollIntoViewIfNeeded();
 
         console.log('Submitting payment...');
@@ -193,12 +258,11 @@ export class CheckoutPage extends BasePage {
         );
     }
 
-    // TC-10: Verify successful order confirmation
+    // TC-12: Verify successful order confirmation
     async verifyOrderConfirmation() {
 
         console.log('Waiting for order confirmation...');
 
-        // Wait for successful payment navigation
         await expect(this.page).toHaveURL(
             /payment_done/i,
             { timeout: 30000 }
@@ -209,7 +273,6 @@ export class CheckoutPage extends BasePage {
             this.page.url()
         );
 
-        // Verify successful order confirmation message
         await expect(
             this.orderConfirmationMessage
         ).toBeVisible({

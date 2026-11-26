@@ -8,7 +8,7 @@ export class BasePage {
     // Centralized queue-full locator
     protected get queueFullMessage(): Locator {
         return this.page.getByText(
-            /This website is under heavy load.*queue full/i
+            /This website is under heavy load[\s\S]*queue full/i
         );
     }
 
@@ -39,7 +39,7 @@ export class BasePage {
                 });
 
                 // Allow the page to render
-                await this.page.waitForTimeout(1500);
+                await this.page.waitForTimeout(1000);
 
                 // Check for queue-full message
                 if (await this.isQueueFull()) {
@@ -49,9 +49,8 @@ export class BasePage {
                     );
 
                     if (attempt === maxAttempts) {
-
                         throw new Error(
-                            'SERVER OVERLOAD: Automation Exercise ' +
+                            'SERVER OVERLOAD: AutomationExercise ' +
                             'continued displaying the queue-full message ' +
                             `after ${maxAttempts} navigation attempts.`
                         );
@@ -74,12 +73,27 @@ export class BasePage {
 
             } catch (error) {
 
-                // Do not retry the final queue-full error
+                // Do not retry a confirmed final queue-full error
                 if (
                     error instanceof Error &&
                     error.message.startsWith('SERVER OVERLOAD:')
                 ) {
                     throw error;
+                }
+
+                // Check whether the failed navigation displayed queue-full
+                if (await this.isQueueFull()) {
+
+                    console.warn(
+                        `Queue-full message detected after navigation error on attempt ${attempt}.`
+                    );
+
+                    if (attempt === maxAttempts) {
+                        throw new Error(
+                            'SERVER OVERLOAD: AutomationExercise ' +
+                            'remained unavailable after navigation retries.'
+                        );
+                    }
                 }
 
                 console.error(
@@ -113,7 +127,7 @@ export class BasePage {
         if (await this.isQueueFull()) {
 
             throw new Error(
-                'SERVER OVERLOAD: Automation Exercise is displaying ' +
+                'SERVER OVERLOAD: AutomationExercise is displaying ' +
                 'the queue-full message. The operation cannot be verified.'
             );
         }
@@ -126,27 +140,28 @@ export class BasePage {
         timeout: number = 20000
     ): Promise<void> {
 
+        console.log(`Waiting for outcome: ${action}`);
+
+        const successPromise = successLocator
+            .waitFor({
+                state: 'visible',
+                timeout
+            })
+            .then(() => 'success' as const)
+            .catch(() => 'timeout' as const);
+
+        const queueFullPromise = this.queueFullMessage
+            .waitFor({
+                state: 'visible',
+                timeout
+            })
+            .then(() => 'queue-full' as const)
+            .catch(() => 'timeout' as const);
+
         const result = await Promise.race([
-
-            successLocator.waitFor({
-                state: 'visible',
-                timeout
-            }).then(() => 'success' as const),
-
-            this.queueFullMessage.waitFor({
-                state: 'visible',
-                timeout
-            }).then(() => 'queue-full' as const)
-
-        ]).catch(async () => {
-
-            if (await this.isQueueFull()) {
-                return 'queue-full' as const;
-            }
-
-            return 'timeout' as const;
-
-        });
+            successPromise,
+            queueFullPromise
+        ]);
 
         if (result === 'queue-full') {
 
@@ -156,24 +171,57 @@ export class BasePage {
             );
         }
 
-        if (result === 'timeout') {
+        if (result === 'success') {
+
+            // Allow any competing server error message to appear
+            await this.page.waitForTimeout(300);
+
+            await this.assertNoQueueFull();
+
+            await expect(successLocator).toBeVisible({
+                timeout: 1000
+            });
+
+            console.log(`Expected outcome confirmed: ${action}`);
+
+            return;
+        }
+
+        // Recheck both conditions after timeout
+        if (await this.isQueueFull()) {
 
             throw new Error(
-                `TIMEOUT: ${action} did not produce the expected result ` +
-                `within ${timeout}ms.`
+                `SERVER OVERLOAD: ${action} could not be verified ` +
+                'because the website displayed its queue-full message.'
             );
         }
 
-        await expect(successLocator).toBeVisible();
+        const successVisible = await successLocator
+            .isVisible()
+            .catch(() => false);
+
+        if (successVisible) {
+
+            await this.assertNoQueueFull();
+
+            console.log(`Expected outcome confirmed: ${action}`);
+
+            return;
+        }
+
+        throw new Error(
+            `TIMEOUT: ${action} did not produce the expected result ` +
+            `within ${timeout}ms.`
+        );
     }
 
     // Reusable click method
-    async click(locator: Locator) {
+    async click(locator: Locator): Promise<void> {
         await locator.click();
     }
 
     // Reusable fill method
-    async fill(locator: Locator, value: string) {
+    async fill(locator: Locator, value: string): Promise<void> {
         await locator.fill(value);
     }
 
@@ -183,17 +231,20 @@ export class BasePage {
     }
 
     // Verify element visibility
-    async verifyVisible(locator: Locator) {
+    async verifyVisible(locator: Locator): Promise<void> {
         await expect(locator).toBeVisible();
     }
 
     // Verify element text
-    async verifyText(locator: Locator, expectedText: string) {
+    async verifyText(
+        locator: Locator,
+        expectedText: string
+    ): Promise<void> {
         await expect(locator).toContainText(expectedText);
     }
 
     // Verify URL
-    async verifyURL(expectedURL: string) {
+    async verifyURL(expectedURL: string): Promise<void> {
         await expect(this.page).toHaveURL(expectedURL);
     }
 }
