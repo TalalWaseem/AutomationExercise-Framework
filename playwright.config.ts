@@ -22,7 +22,7 @@ export default defineConfig({
         timeout: 15000,
     },
 
-    // Shared browser settings
+    // Shared browser and application settings
     use: {
 
         // Application URL
@@ -50,28 +50,43 @@ export default defineConfig({
         }],
     ],
 
-    // Cross-browser testing
+    // Browser and API test projects
     projects: [
+
+        // Chromium UI tests
         {
             name: 'chromium',
+            testIgnore: '**/api/**/*.spec.ts',
             use: {
                 ...devices['Desktop Chrome'],
                 browserName: 'chromium',
             },
         },
+
+        // Firefox UI tests
         {
             name: 'firefox',
+            testIgnore: '**/api/**/*.spec.ts',
             use: {
                 ...devices['Desktop Firefox'],
                 browserName: 'firefox',
             },
         },
+
+        // WebKit UI tests
         {
             name: 'webkit',
+            testIgnore: '**/api/**/*.spec.ts',
             use: {
                 ...devices['Desktop Safari'],
                 browserName: 'webkit',
             },
+        },
+
+        // API tests
+        {
+            name: 'api',
+            testMatch: '**/api/**/*.spec.ts',
         },
     ],
 
