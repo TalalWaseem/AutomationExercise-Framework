@@ -211,8 +211,8 @@ export class SignupPage extends BasePage {
         );
     }
 
-    // Continue after account creation
-    async continueAfterRegistration() {
+    // Continue after account creation and verify logged-in state
+    async continueAfterRegistration(username: string) {
 
         await this.assertNoQueueFull();
 
@@ -220,12 +220,38 @@ export class SignupPage extends BasePage {
             '[data-qa="continue-button"]'
         );
 
-        await expect(continueButton).toBeVisible();
+        await expect(continueButton).toBeVisible({
+            timeout: 15000
+        });
+
         await expect(continueButton).toBeEnabled();
+
+        console.log('Clicking Continue after account creation...');
 
         await continueButton.click();
 
-        console.log('Continued after successful registration.');
+        console.log('Continue button clicked.');
+        console.log('Waiting for homepage login confirmation...');
+
+        const loggedInMessage = this.page.getByText(/Logged in as/i);
+
+        await this.waitForOutcome(
+            loggedInMessage,
+            'Homepage login confirmation after registration',
+            30000
+        );
+
+        await expect(loggedInMessage).toContainText(username, {
+            timeout: 5000
+        });
+
+        await this.assertNoQueueFull();
+
+        console.log(
+            `Registration and login verified for user: ${username}`
+        );
+
+        console.log('Current URL:', this.page.url());
     }
 
     // Verify duplicate email registration error

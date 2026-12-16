@@ -51,7 +51,7 @@ test(
             // STEP 4: Continue after registration
             console.log('STEP 4: Continuing after registration');
 
-            await signupPage.continueAfterRegistration();
+            await signupPage.continueAfterRegistration(user.name);
 
             // STEP 5: Verify logged-in user
             console.log('STEP 5: Verifying logged-in user');

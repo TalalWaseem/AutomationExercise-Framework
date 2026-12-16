@@ -57,7 +57,7 @@ test('TC-01: Register a new user and delete account', async ({
         // STEP 7: Continue after registration
         console.log('STEP 7: Continuing after registration');
 
-        await signupPage.continueAfterRegistration();
+        await signupPage.continueAfterRegistration(user.name);
 
         // STEP 8: Verify user is logged in
         await loginPage.verifyLoggedInAs(user.name);

@@ -42,10 +42,8 @@ test('TC-02: Verify registration fails with an existing email', async ({
 
         console.log('Account registration completed successfully.');
 
-        // STEP 6: Continue after registration
-        await signupPage.continueAfterRegistration();
-
-        await loginPage.verifyLoggedInAs(user.name);
+        // STEP 6: Continue after registration and verify logged-in user
+        await signupPage.continueAfterRegistration(user.name);
 
         // STEP 7: Logout
         await loginPage.logout();
@@ -257,4 +255,3 @@ test('TC-02: Verify registration fails with an existing email', async ({
     }
 
 });
-

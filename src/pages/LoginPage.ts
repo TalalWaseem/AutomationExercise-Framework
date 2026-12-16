@@ -212,14 +212,34 @@ export class LoginPage extends BasePage {
     }
 
     // Verify logged-in username
-    async verifyLoggedInAs(username: string) {
+    
+// Verify logged-in username
+async verifyLoggedInAs(username: string) {
 
-        await this.waitForOutcome(
-            this.page.getByText(`Logged in as ${username}`),
-            `Login verification for user "${username}"`,
-            20000
-        );
-    }
+    console.log('Verifying logged-in username:', username);
+    console.log('Current URL:', this.page.url());
+
+    await this.waitForOutcome(
+        this.page.getByText(/Logged in as/i),
+        'Login confirmation after registration',
+        20000
+    );
+
+    const loggedInMessage = this.page.getByText(/Logged in as/i);
+
+    const actualMessage = await loggedInMessage.textContent();
+
+    console.log('Actual login confirmation:', actualMessage);
+
+    await expect(loggedInMessage).toContainText(username, {
+        timeout: 5000
+    });
+
+    await this.assertNoQueueFull();
+
+    console.log('Login verification completed successfully.');
+}
+
 
     // Verify logged-out state
     async verifyLoggedOut() {

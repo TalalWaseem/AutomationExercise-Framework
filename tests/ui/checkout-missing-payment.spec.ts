@@ -49,7 +49,7 @@ test(
 
             console.log(`Test account created: ${user.email}`);
 
-            await signupPage.continueAfterRegistration();
+            await signupPage.continueAfterRegistration(user.name);
 
             await loginPage.verifyLoggedInAs(user.name);
 

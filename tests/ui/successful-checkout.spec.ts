@@ -43,7 +43,7 @@ test('TC-12: Verify successful checkout and order placement', async ({
 
         accountCreated = true;
 
-        await signupPage.continueAfterRegistration();
+        await signupPage.continueAfterRegistration(user.name);
         await loginPage.verifyLoggedInAs(user.name);
 
         // STEP 4: Add product to cart

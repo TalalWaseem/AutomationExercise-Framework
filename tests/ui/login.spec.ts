@@ -51,7 +51,7 @@ test('TC-03: Verify valid and invalid login credentials', async ({
         // STEP 5: Continue after registration
         console.log('STEP 5: Continuing after registration');
 
-        await signupPage.continueAfterRegistration();
+        await signupPage.continueAfterRegistration(user.name);
 
         await loginPage.verifyLoggedInAs(user.name);
 

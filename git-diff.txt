@@ -1,0 +1,71 @@
+diff --git a/tests/ui/remove-from-cart.spec.ts b/tests/ui/remove-from-cart.spec.ts
+index f42590d..f592143 100644
+--- a/tests/ui/remove-from-cart.spec.ts
++++ b/tests/ui/remove-from-cart.spec.ts
+@@ -1,45 +1,43 @@
+ 
+ import { test } from '../../src/fixtures/ui.fixture';
+ 
+-test('TC-06: Remove a product from cart and verify remaining products', async ({
++test('TC-06: Remove a specific product from the cart and verify remaining products', async ({
+     homePage,
+     productPage,
+     cartPage
+ }) => {
+-
+-    // Products to add
+-    const products = ['Blue Top', 'Men Tshirt'];
++    const productsToAdd = ['Blue Top', 'Men Tshirt'];
++    const productToRemove = 'Blue Top';
++    const expectedRemainingProducts = ['Men Tshirt'];
+ 
+     // Step 1: Open homepage
+     await homePage.openHomePage();
+-
+-    // Step 2: Verify homepage
+     await homePage.verifyHomePageLoaded();
+ 
+-    // Step 3: Navigate to Products page
++    // Step 2: Open Products page
+     await productPage.openProductsPage();
+ 
+-    // Step 4: Add first product
+-    await productPage.addProductToCart(products[0]);
+-
+-    // Step 5: Add second product
+-    await productPage.addProductToCart(products[1]);
++    // Step 3: Add both products to cart
++    for (const productName of productsToAdd) {
++        await productPage.addProductToCart(productName);
++    }
+ 
+-    // Step 6: Open shopping cart
++    // Step 4: Open cart
+     await cartPage.openCartPage();
+ 
+-    // Step 7: Verify both products are present
+-    await cartPage.verifyCartContainsProducts(products);
++    // Step 5: Verify both products are initially present
++    await cartPage.verifyCartContainsProducts(productsToAdd);
+ 
+-    // Step 8: Remove Blue Top
+-    await cartPage.removeProduct('Blue Top');
++    // Step 6: Remove Blue Top
++    await cartPage.removeProduct(productToRemove);
+ 
+-    // Step 9: Verify Blue Top is removed
+-    await cartPage.verifyProductRemoved('Blue Top');
++    // Step 7: Verify Blue Top has been removed
++    await cartPage.verifyProductRemoved(productToRemove);
+ 
+-    // Step 10: Verify Men Tshirt remains
+-    await cartPage.verifyCartContainsRemainingProducts([
+-        'Men Tshirt'
+-    ]);
++    // Step 8: Verify Men Tshirt remains
++    await cartPage.verifyCartContainsRemainingProducts(
++        expectedRemainingProducts
++    );
+ 
++    console.log('TC-06 completed: Product removal verified successfully.');
+ });
