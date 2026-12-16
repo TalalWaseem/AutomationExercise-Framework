@@ -238,8 +238,7 @@ export class ProductPage extends BasePage {
         try {
             console.log(`Clicking Add to Cart for "${productName}"...`);
 
-            // Match any response containing /add_to_cart/.
-            // Register the wait before clicking to avoid missing a fast response.
+            // Register the response wait before clicking
             const responsePromise = this.page.waitForResponse(
                 response => response.url().includes('/add_to_cart/'),
                 { timeout: 30000 }
@@ -359,33 +358,91 @@ export class ProductPage extends BasePage {
             `\nAdding "${productName}" with quantity ${quantity}...`
         );
 
+        // Step 1: Locate the product card
         const productCard =
             await this.waitForProductCard(productName);
 
+        // Step 2: Locate View Product link
         const viewProductButton = productCard.locator(
             'a[href^="/product_details/"]'
         );
 
-        await expect(viewProductButton).toBeVisible();
-        await viewProductButton.click();
+        await expect(viewProductButton).toBeVisible({
+            timeout: 15000
+        });
 
+        await expect(viewProductButton).toBeEnabled();
+
+        await viewProductButton.scrollIntoViewIfNeeded();
+
+        // Step 3: Click View Product and wait for navigation
+        console.log(
+            `Opening product details for "${productName}"...`
+        );
+
+        await Promise.all([
+            this.page.waitForURL(
+                url => url.pathname.includes('/product_details/'),
+                { timeout: 30000 }
+            ),
+            viewProductButton.click()
+        ]);
+
+        // Step 4: Wait for product details page
+        const productInformation = this.page.locator(
+            '.product-information'
+        );
+
+        await expect(productInformation).toBeVisible({
+            timeout: 30000
+        });
+
+        // Step 5: Check server overload
+        if (await this.isQueueFull()) {
+            throw new Error(
+                'SERVER OVERLOAD: Product details page displayed the queue-full message.'
+            );
+        }
+
+        console.log(
+            `Product details page loaded: ${this.page.url()}`
+        );
+
+        // Step 6: Locate and fill quantity
         const quantityInput = this.page.locator('#quantity');
 
-        await expect(quantityInput).toBeVisible();
+        await expect(quantityInput).toBeVisible({
+            timeout: 20000
+        });
+
+        await expect(quantityInput).toBeEnabled();
+
         await quantityInput.fill(String(quantity));
 
-        const addToCartButton = this.page.locator('button.cart');
+        // Verify quantity was entered correctly
+        await expect(quantityInput).toHaveValue(
+            String(quantity)
+        );
 
-        await expect(addToCartButton).toBeVisible();
+        // Step 7: Locate Add to Cart button
+        const addToCartButton = this.page.locator(
+            'button.cart'
+        );
+
+        await expect(addToCartButton).toBeVisible({
+            timeout: 15000
+        });
+
         await expect(addToCartButton).toBeEnabled();
 
+        // Step 8: Add product to cart
         await this.clickAndDiagnoseAddToCart(
             addToCartButton,
             productName
         );
 
         console.log(
-            `"${productName}" quantity ${quantity} submitted.`
+            `"${productName}" successfully submitted with quantity ${quantity}.`
         );
     }
 }

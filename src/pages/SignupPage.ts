@@ -181,7 +181,6 @@ export class SignupPage extends BasePage {
 
         console.log('Create Account button is visible and enabled.');
 
-        // Submit only once
         await createAccountButton.click({
             timeout: 15000
         });
@@ -271,7 +270,7 @@ export class SignupPage extends BasePage {
     }
 
     // Delete the currently logged-in account
-    async deleteAccount() {
+    async deleteAccount(): Promise<void> {
 
         await this.assertNoQueueFull();
 
@@ -279,18 +278,34 @@ export class SignupPage extends BasePage {
             name: /Delete Account/i
         });
 
-        await expect(deleteAccountLink).toBeVisible();
+        console.log('Checking Delete Account link...');
+
+        await expect(deleteAccountLink).toBeVisible({
+            timeout: 20000
+        });
+
         await expect(deleteAccountLink).toBeEnabled();
 
-        await deleteAccountLink.click();
+        const deleteAccountHref = await deleteAccountLink.getAttribute('href');
+
+        console.log('Delete Account link href:', deleteAccountHref);
+        console.log('Current URL before deletion:', this.page.url());
+
+        console.log('Clicking Delete Account link...');
+
+        await deleteAccountLink.click({
+            timeout: 20000
+        });
 
         console.log('Delete Account link clicked.');
+
+        console.log('Current URL after deletion click:', this.page.url());
 
         await this.verifyAccountDeleted();
     }
 
-    // Verify successful account deletion
-    async verifyAccountDeleted() {
+    // Verify successful account deletion with extended diagnostics
+    async verifyAccountDeleted(): Promise<void> {
 
         console.log('Verifying account deletion...');
 
@@ -298,14 +313,46 @@ export class SignupPage extends BasePage {
             name: /ACCOUNT DELETED!/i
         });
 
-        await this.waitForOutcome(
-            accountDeletedMessage,
-            'Account deletion',
-            30000
-        );
+        try {
 
-        console.log(
-            'Account deleted confirmation displayed successfully.'
-        );
+            await this.waitForOutcome(
+                accountDeletedMessage,
+                'Account deletion',
+                60000
+            );
+
+            console.log(
+                'Account deleted confirmation displayed successfully.'
+            );
+
+            console.log('Account deletion URL:', this.page.url());
+
+        } catch (error) {
+
+            console.error('Account deletion verification failed.');
+
+            console.error('Current URL:', this.page.url());
+
+            console.error(
+                'Current page title:',
+                await this.page.title()
+            );
+
+            console.error(
+                'Queue-full detected:',
+                await this.isQueueFull()
+            );
+
+            const pageText = await this.page.locator('body')
+                .innerText()
+                .catch(() => 'Unable to retrieve page text.');
+
+            console.error(
+                'Current page content:',
+                pageText.substring(0, 2000)
+            );
+
+            throw error;
+        }
     }
 }
