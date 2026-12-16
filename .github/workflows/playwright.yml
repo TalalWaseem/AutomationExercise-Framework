@@ -39,7 +39,7 @@ jobs:
         run: npx playwright test
 
       - name: Upload Playwright report and test results
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:
           name: playwright-report-and-results
