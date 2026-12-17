@@ -50,11 +50,12 @@ export class LoginPage extends BasePage {
     }
 
     // Login with email and password
-    async login(email: string, password: string) {
+    async login(email: string, password: string): Promise<void> {
 
         console.log('Login page URL:', this.page.url());
 
-        await this.assertNoQueueFull();
+        // Detect queue-full and Cloudflare errors
+        await this.assertPageIsHealthy();
 
         await expect(this.loginEmail).toBeVisible({
             timeout: 15000
@@ -79,13 +80,14 @@ export class LoginPage extends BasePage {
     }
 
     // Submit signup without assuming whether registration succeeds
-    async submitSignup(name: string, email: string) {
+    async submitSignup(name: string, email: string): Promise<void> {
 
         console.log('Submitting signup form...');
         console.log('Signup page URL:', this.page.url());
         console.log('Signup email:', email);
 
-        await this.assertNoQueueFull();
+        // Detect infrastructure errors before interacting with the form
+        await this.assertPageIsHealthy();
 
         await expect(this.signupName).toBeVisible({
             timeout: 15000
@@ -112,9 +114,12 @@ export class LoginPage extends BasePage {
     }
 
     // Start signup for a new email address
-    async startSignup(name: string, email: string) {
+    async startSignup(name: string, email: string): Promise<void> {
 
         console.log('Starting new user signup...');
+        console.log('Signup email:', email);
+
+        await this.assertPageIsHealthy();
 
         await this.submitSignup(name, email);
 
@@ -123,17 +128,49 @@ export class LoginPage extends BasePage {
                 name: /ENTER ACCOUNT INFORMATION/i
             });
 
-        await this.waitForOutcome(
-            accountInformationHeading,
-            'New account signup',
-            30000
-        );
+        try {
 
-        console.log('Account information page loaded successfully.');
+            await this.waitForOutcome(
+                accountInformationHeading,
+                'New account signup',
+                30000
+            );
+
+            console.log(
+                'Account information page loaded successfully.'
+            );
+
+        } catch (error) {
+
+            console.error('New account signup did not complete.');
+            console.error('Current URL:', this.page.url());
+
+            // Preserve infrastructure failures such as queue-full and Cloudflare 520
+            await this.assertPageIsHealthy();
+
+            // Check whether the email was already registered
+            const duplicateEmailVisible = await this.signupError
+                .isVisible()
+                .catch(() => false);
+
+            if (duplicateEmailVisible) {
+                throw new Error(
+                    'SIGNUP FAILURE: The email address is already registered: ' +
+                    email
+                );
+            }
+
+            throw new Error(
+                'SIGNUP FAILURE: The account information page did not load.\n' +
+                `Email: ${email}\n` +
+                `Current URL: ${this.page.url()}\n` +
+                `Original error: ${String(error)}`
+            );
+        }
     }
 
     // Verify successful login
-    async verifySuccessfulLogin() {
+    async verifySuccessfulLogin(): Promise<void> {
 
         await this.waitForOutcome(
             this.page.getByText(/Logged in as/i),
@@ -143,7 +180,7 @@ export class LoginPage extends BasePage {
     }
 
     // Verify invalid login credentials
-    async verifyLoginError() {
+    async verifyLoginError(): Promise<void> {
 
         await this.waitForOutcome(
             this.loginError,
@@ -153,7 +190,7 @@ export class LoginPage extends BasePage {
     }
 
     // Verify duplicate email signup error
-    async verifyDuplicateEmailError() {
+    async verifyDuplicateEmailError(): Promise<void> {
 
         await this.waitForOutcome(
             this.signupError,
@@ -163,9 +200,12 @@ export class LoginPage extends BasePage {
     }
 
     // Logout and verify logged-out state
-    async logout() {
+    async logout(): Promise<void> {
 
         console.log('Current URL before logout:', this.page.url());
+
+        // Check page health before the logout action
+        await this.assertPageIsHealthy();
 
         await expect(this.logoutLink).toBeVisible({
             timeout: 15000
@@ -173,6 +213,7 @@ export class LoginPage extends BasePage {
 
         console.log('Logout link is visible. Clicking logout...');
 
+        // Do not automatically retry this state-changing action
         await this.logoutLink.click({
             timeout: 15000
         });
@@ -184,9 +225,9 @@ export class LoginPage extends BasePage {
     }
 
     // Verify login page is loaded
-    async verifyLoginPageLoaded() {
+    async verifyLoginPageLoaded(): Promise<void> {
 
-        await this.assertNoQueueFull();
+        await this.assertPageIsHealthy();
 
         await expect(
             this.page.getByText('Login to your account', {
@@ -198,9 +239,9 @@ export class LoginPage extends BasePage {
     }
 
     // Verify signup section is loaded
-    async verifySignupSectionLoaded() {
+    async verifySignupSectionLoaded(): Promise<void> {
 
-        await this.assertNoQueueFull();
+        await this.assertPageIsHealthy();
 
         await expect(
             this.page.getByText('New User Signup!', {
@@ -212,37 +253,34 @@ export class LoginPage extends BasePage {
     }
 
     // Verify logged-in username
-    
-// Verify logged-in username
-async verifyLoggedInAs(username: string) {
+    async verifyLoggedInAs(username: string): Promise<void> {
 
-    console.log('Verifying logged-in username:', username);
-    console.log('Current URL:', this.page.url());
+        console.log('Verifying logged-in username:', username);
+        console.log('Current URL:', this.page.url());
 
-    await this.waitForOutcome(
-        this.page.getByText(/Logged in as/i),
-        'Login confirmation after registration',
-        20000
-    );
+        const loggedInMessage = this.page.getByText(/Logged in as/i);
 
-    const loggedInMessage = this.page.getByText(/Logged in as/i);
+        await this.waitForOutcome(
+            loggedInMessage,
+            'Login confirmation after registration',
+            20000
+        );
 
-    const actualMessage = await loggedInMessage.textContent();
+        const actualMessage = await loggedInMessage.textContent();
 
-    console.log('Actual login confirmation:', actualMessage);
+        console.log('Actual login confirmation:', actualMessage);
 
-    await expect(loggedInMessage).toContainText(username, {
-        timeout: 5000
-    });
+        await expect(loggedInMessage).toContainText(username, {
+            timeout: 5000
+        });
 
-    await this.assertNoQueueFull();
+        await this.assertPageIsHealthy();
 
-    console.log('Login verification completed successfully.');
-}
-
+        console.log('Login verification completed successfully.');
+    }
 
     // Verify logged-out state
-    async verifyLoggedOut() {
+    async verifyLoggedOut(): Promise<void> {
 
         await this.waitForOutcome(
             this.loginEmail,

@@ -2,7 +2,6 @@
 import { Page, Locator, expect } from '@playwright/test';
 
 export class BasePage {
-
     constructor(protected page: Page) {}
 
     // Centralized queue-full locator
@@ -12,103 +11,108 @@ export class BasePage {
         );
     }
 
-    // Check whether the website is overloaded
+    // Detect the AutomationExercise queue-full page
     async isQueueFull(): Promise<boolean> {
         return await this.queueFullMessage
             .isVisible()
             .catch(() => false);
     }
 
-    // Navigate to a page with controlled retries
-    async navigate(path: string = '/'): Promise<void> {
+    // Detect a Cloudflare 520 error page
+    async isCloudflareError(): Promise<boolean> {
+        const title = await this.page.title()
+            .catch(() => '');
 
+        const body = await this.page.locator('body')
+            .innerText()
+            .catch(() => '');
+
+        return /520:\s*Web server is returning an unknown error|Error code 520|Cloudflare.*Host Error/i
+            .test(`${title}\n${body}`);
+    }
+
+    // Check for known infrastructure failures
+    async assertPageIsHealthy(): Promise<void> {
+        if (await this.isQueueFull()) {
+            throw new Error(
+                'SERVER OVERLOAD: AutomationExercise is displaying ' +
+                'the queue-full message.'
+            );
+        }
+
+        if (await this.isCloudflareError()) {
+            throw new Error(
+                'INFRASTRUCTURE ERROR: Cloudflare returned an HTTP 520 page.\n' +
+                `URL: ${this.page.url()}\n` +
+                'The origin server may be temporarily unavailable.'
+            );
+        }
+    }
+
+    // Identify infrastructure failures in test cleanup and handling
+    isInfrastructureFailure(error: unknown): boolean {
+        const message = error instanceof Error
+            ? error.message
+            : String(error);
+
+        return (
+            message.includes('SERVER OVERLOAD') ||
+            message.includes('INFRASTRUCTURE ERROR')
+        );
+    }
+
+    // Navigate with controlled retries.
+    // This method only retries page navigation (GET requests).
+    async navigate(path: string = '/'): Promise<void> {
         const maxAttempts = 3;
 
         for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-
             console.log(
                 `Navigation attempt ${attempt}/${maxAttempts}: ${path}`
             );
 
             try {
-
-                // Navigate to the requested page
                 await this.page.goto(path, {
                     waitUntil: 'domcontentloaded',
                     timeout: 60000
                 });
 
-                // Allow the page to render
                 await this.page.waitForTimeout(1000);
 
-                // Check for queue-full message
-                if (await this.isQueueFull()) {
-
-                    console.warn(
-                        `SERVER OVERLOAD detected on attempt ${attempt}.`
-                    );
-
-                    if (attempt === maxAttempts) {
-                        throw new Error(
-                            'SERVER OVERLOAD: AutomationExercise ' +
-                            'continued displaying the queue-full message ' +
-                            `after ${maxAttempts} navigation attempts.`
-                        );
-                    }
-
-                    const delay = attempt * 5000;
-
-                    console.log(
-                        `Waiting ${delay / 1000} seconds before retry...`
-                    );
-
-                    await this.page.waitForTimeout(delay);
-
-                    continue;
-                }
+                await this.assertPageIsHealthy();
 
                 console.log('Navigation successful.');
-
                 return;
 
             } catch (error) {
+                const message = error instanceof Error
+                    ? error.message
+                    : String(error);
 
-                // Do not retry a confirmed final queue-full error
+                const infrastructureFailure =
+                    this.isInfrastructureFailure(error);
+
                 if (
-                    error instanceof Error &&
-                    error.message.startsWith('SERVER OVERLOAD:')
+                    infrastructureFailure &&
+                    attempt === maxAttempts
                 ) {
                     throw error;
                 }
 
-                // Check whether the failed navigation displayed queue-full
-                if (await this.isQueueFull()) {
-
-                    console.warn(
-                        `Queue-full message detected after navigation error on attempt ${attempt}.`
-                    );
-
-                    if (attempt === maxAttempts) {
-                        throw new Error(
-                            'SERVER OVERLOAD: AutomationExercise ' +
-                            'remained unavailable after navigation retries.'
-                        );
-                    }
-                }
-
-                console.error(
-                    `Navigation error on attempt ${attempt}:`,
-                    error
-                );
-
-                if (attempt === maxAttempts) {
-
+                if (
+                    !infrastructureFailure &&
+                    attempt === maxAttempts
+                ) {
                     throw new Error(
-                        `NAVIGATION FAILURE: Unable to navigate to ` +
-                        `${path} after ${maxAttempts} attempts. ` +
-                        `Original error: ${error}`
+                        `NAVIGATION FAILURE: Unable to navigate to ${path} ` +
+                        `after ${maxAttempts} attempts.\n` +
+                        `Original error: ${message}`
                     );
                 }
+
+                console.warn(
+                    `Navigation attempt ${attempt} failed: ${message}`
+                );
 
                 const delay = attempt * 5000;
 
@@ -121,11 +125,9 @@ export class BasePage {
         }
     }
 
-    // Detect server overload
+    // Check for queue-full response
     async assertNoQueueFull(): Promise<void> {
-
         if (await this.isQueueFull()) {
-
             throw new Error(
                 'SERVER OVERLOAD: AutomationExercise is displaying ' +
                 'the queue-full message. The operation cannot be verified.'
@@ -133,85 +135,66 @@ export class BasePage {
         }
     }
 
-    // Wait for expected result or server overload
+    // Wait for expected result while checking infrastructure health
     async waitForOutcome(
         successLocator: Locator,
         action: string,
         timeout: number = 20000
     ): Promise<void> {
-
         console.log(`Waiting for outcome: ${action}`);
 
-        const successPromise = successLocator
-            .waitFor({
-                state: 'visible',
-                timeout
-            })
-            .then(() => 'success' as const)
-            .catch(() => 'timeout' as const);
+        const deadline = Date.now() + timeout;
 
-        const queueFullPromise = this.queueFullMessage
-            .waitFor({
-                state: 'visible',
-                timeout
-            })
-            .then(() => 'queue-full' as const)
-            .catch(() => 'timeout' as const);
+        while (Date.now() < deadline) {
+            await this.assertPageIsHealthy();
 
-        const result = await Promise.race([
-            successPromise,
-            queueFullPromise
-        ]);
+            const successVisible = await successLocator
+                .isVisible()
+                .catch(() => false);
 
-        if (result === 'queue-full') {
+            if (successVisible) {
+                await this.assertPageIsHealthy();
 
-            throw new Error(
-                `SERVER OVERLOAD: ${action} could not be completed ` +
-                'because the website displayed its queue-full message.'
-            );
+                console.log(
+                    `Expected outcome confirmed: ${action}`
+                );
+
+                return;
+            }
+
+            await this.page.waitForTimeout(250);
         }
 
-        if (result === 'success') {
-
-            // Allow any competing server error message to appear
-            await this.page.waitForTimeout(300);
-
-            await this.assertNoQueueFull();
-
-            await expect(successLocator).toBeVisible({
-                timeout: 1000
-            });
-
-            console.log(`Expected outcome confirmed: ${action}`);
-
-            return;
-        }
-
-        // Recheck both conditions after timeout
-        if (await this.isQueueFull()) {
-
-            throw new Error(
-                `SERVER OVERLOAD: ${action} could not be verified ` +
-                'because the website displayed its queue-full message.'
-            );
-        }
+        // Final infrastructure check
+        await this.assertPageIsHealthy();
 
         const successVisible = await successLocator
             .isVisible()
             .catch(() => false);
 
         if (successVisible) {
-
-            await this.assertNoQueueFull();
-
-            console.log(`Expected outcome confirmed: ${action}`);
-
+            console.log(
+                `Expected outcome confirmed: ${action}`
+            );
             return;
         }
 
+        // Capture diagnostics
+        const currentUrl = this.page.url();
+
+        const pageTitle = await this.page.title()
+            .catch(() => 'Unable to retrieve page title.');
+
+        const pageText = await this.page.locator('body')
+            .innerText()
+            .catch(() => 'Unable to retrieve page content.');
+
         throw new Error(
             `TIMEOUT: ${action} did not produce the expected result ` +
-            `within ${timeout}ms.`
+            `within ${timeout}ms.\n` +
+            `Current URL: ${currentUrl}\n` +
+            `Page title: ${pageTitle}\n` +
+            `Page content: ${pageText.substring(0, 1500)}`
         );
     }
 

@@ -3,7 +3,6 @@ import { test } from '../../src/fixtures/ui.fixture';
 import { createUser } from '../../src/test-data/userFactory';
 
 test('TC-02: Verify registration fails with an existing email', async ({
-    page,
     homePage,
     loginPage,
     signupPage
@@ -14,113 +13,91 @@ test('TC-02: Verify registration fails with an existing email', async ({
     const user = createUser();
 
     let accountCreated = false;
-    let serverOverloaded = false;
+    let infrastructureErrorToThrow: unknown;
     let cleanupErrorToThrow: unknown;
 
     try {
 
         // STEP 1: Open homepage
+        console.log('STEP 1: Opening homepage');
+
         await homePage.openHomePage();
 
         // STEP 2: Open Signup / Login page
+        console.log('STEP 2: Opening Signup / Login page');
+
         await homePage.openLoginPage();
 
         await loginPage.verifySignupSectionLoaded();
 
         // STEP 3: Register a new user
+        console.log('STEP 3: Registering a new user');
+
         await loginPage.startSignup(user.name, user.email);
 
         // STEP 4: Complete registration
+        console.log('STEP 4: Completing account registration');
+
         await signupPage.verifyAccountInformationPage();
 
         await signupPage.completeRegistration(user);
 
         // STEP 5: Verify account creation
+        console.log('STEP 5: Verifying account creation');
+
         await signupPage.verifyAccountCreated();
 
         accountCreated = true;
 
         console.log('Account registration completed successfully.');
 
-        // STEP 6: Continue after registration and verify logged-in user
+        // STEP 6: Continue after registration
+        console.log('STEP 6: Continuing after registration');
+
         await signupPage.continueAfterRegistration(user.name);
 
-        // STEP 7: Logout
+        // STEP 7: Verify logged-in user
+        await loginPage.verifyLoggedInAs(user.name);
+
+        // STEP 8: Logout
+        console.log('STEP 8: Logging out');
+
         await loginPage.logout();
 
-        // STEP 8: Open signup page again
+        // STEP 9: Open Signup / Login page again
+        console.log('STEP 9: Reopening Signup / Login page');
+
         await homePage.openLoginPage();
 
         await loginPage.verifySignupSectionLoaded();
 
-        // STEP 9: Submit the same email again
-        console.log('Submitting duplicate email...');
+        // STEP 10: Submit the same email address again
+        console.log('STEP 10: Submitting the existing email address');
 
         await loginPage.submitSignup(user.name, user.email);
 
-        // STEP 10: Check duplicate error or server overload
-        console.log('Checking duplicate email response...');
+        // STEP 11: Verify duplicate email validation
+        console.log('STEP 11: Verifying duplicate email error');
 
-        const result = await Promise.race([
+        await loginPage.verifyDuplicateEmailError();
 
-            loginPage.signupError.waitFor({
-                state: 'visible',
-                timeout: 30000
-            }).then(() => 'duplicate-error'),
-
-            page.getByText(
-                /This website is under heavy load[\s\S]*queue full/i
-            ).waitFor({
-                state: 'visible',
-                timeout: 30000
-            }).then(() => 'queue-full')
-
-        ]).catch(async () => {
-
-            if (await loginPage.isQueueFull()) {
-                return 'queue-full';
-            }
-
-            return 'timeout';
-
-        });
-
-        if (result === 'queue-full') {
-
-            serverOverloaded = true;
-
-            console.warn(
-                'SERVER OVERLOAD: Duplicate registration could not be verified.'
-            );
-
-        } else if (result === 'timeout') {
-
-            throw new Error(
-                'Duplicate email validation timed out. Neither the expected ' +
-                'duplicate email message nor queue-full message appeared.'
-            );
-
-        } else {
-
-            // STEP 11: Verify duplicate email error
-            await loginPage.verifyDuplicateEmailError();
-
-            console.log('Duplicate email validation passed.');
-
-        }
+        console.log(
+            'TC-02 PASSED: Duplicate email registration was rejected successfully.'
+        );
 
     } catch (error) {
 
-        const message = error instanceof Error
-            ? error.message
-            : String(error);
+        // Distinguish infrastructure failures from functional failures
+        if (loginPage.isInfrastructureFailure(error)) {
 
-        if (message.includes('SERVER OVERLOAD')) {
-
-            serverOverloaded = true;
+            infrastructureErrorToThrow = error;
 
             console.warn(
-                'Test interrupted because AutomationExercise is overloaded.'
+                'TC-02 interrupted by an AutomationExercise infrastructure failure.'
+            );
+
+            console.warn(
+                error instanceof Error ? error.message : String(error)
             );
 
         } else {
@@ -132,14 +109,16 @@ test('TC-02: Verify registration fails with an existing email', async ({
 
     } finally {
 
-        // STEP 12: Cleanup
-        if (accountCreated && !serverOverloaded) {
+        // STEP 12: Cleanup the test account
+        if (accountCreated && !infrastructureErrorToThrow) {
 
-            console.log('Starting duplicate-registration test cleanup...');
+            console.log(
+                'Starting duplicate-registration test cleanup...'
+            );
 
             try {
 
-                // Open login page
+                // Navigate to the login page
                 await loginPage.navigate('/login');
 
                 // Check whether the user is already logged in
@@ -149,55 +128,50 @@ test('TC-02: Verify registration fails with an existing email', async ({
 
                 if (isLogoutVisible) {
 
-                    console.log('User is logged in. Logging out first.');
-
-                    await loginPage.logout();
-
-                }
-
-                // Check server availability before cleanup
-                if (await loginPage.isQueueFull()) {
-
-                    serverOverloaded = true;
-
-                    console.warn(
-                        'Cleanup skipped: Website is overloaded.'
+                    console.log(
+                        'User is already logged in. Proceeding with account deletion.'
                     );
 
                 } else {
 
-                    console.log('Logging in for account cleanup...');
+                    console.log(
+                        'User is logged out. Logging in for account cleanup...'
+                    );
 
+                    // Verify login page before entering credentials
+                    await loginPage.verifyLoginPageLoaded();
+
+                    // Login with the newly registered account
                     await loginPage.login(
                         user.email,
                         user.password
                     );
 
+                    // Verify successful login
                     await loginPage.verifySuccessfulLogin();
-
-                    // Delete test account
-                    console.log('Deleting test account...');
-
-                    await signupPage.deleteAccount();
-
-                    console.log(
-                        'Test account deleted successfully.'
-                    );
 
                 }
 
+                // Check page health before deleting the account
+                await loginPage.assertPageIsHealthy();
+
+                // Delete the test account
+                console.log('Deleting test account...');
+
+                await signupPage.deleteAccount();
+
+                console.log(
+                    'Test account deleted successfully.'
+                );
+
             } catch (cleanupError) {
 
-                const cleanupMessage = cleanupError instanceof Error
-                    ? cleanupError.message
-                    : String(cleanupError);
+                if (loginPage.isInfrastructureFailure(cleanupError)) {
 
-                if (cleanupMessage.includes('SERVER OVERLOAD')) {
-
-                    serverOverloaded = true;
+                    infrastructureErrorToThrow = cleanupError;
 
                     console.warn(
-                        'Cleanup interrupted because AutomationExercise is overloaded.'
+                        'Cleanup interrupted by an AutomationExercise infrastructure failure.'
                     );
 
                     console.warn(
@@ -207,8 +181,12 @@ test('TC-02: Verify registration fails with an existing email', async ({
                 } else {
 
                     console.error(
-                        'Test cleanup failed:',
+                        'Test account cleanup failed:',
                         cleanupError
+                    );
+
+                    console.warn(
+                        'The test account may require manual deletion.'
                     );
 
                     cleanupErrorToThrow = cleanupError;
@@ -217,10 +195,10 @@ test('TC-02: Verify registration fails with an existing email', async ({
 
             }
 
-        } else if (serverOverloaded && accountCreated) {
+        } else if (accountCreated && infrastructureErrorToThrow) {
 
             console.warn(
-                'Cleanup skipped because the website is overloaded.'
+                'Cleanup skipped because an infrastructure failure occurred.'
             );
 
             console.warn(
@@ -237,13 +215,10 @@ test('TC-02: Verify registration fails with an existing email', async ({
 
     }
 
-    // STEP 13: Report environmental failure accurately
-    if (serverOverloaded) {
+    // STEP 13: Report infrastructure failures accurately
+    if (infrastructureErrorToThrow) {
 
-        test.skip(
-            true,
-            'AutomationExercise server overload prevented complete test execution.'
-        );
+        throw infrastructureErrorToThrow;
 
     }
 

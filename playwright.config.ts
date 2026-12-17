@@ -7,9 +7,12 @@ export default defineConfig({
     // Test directory
     testDir: './tests',
 
-    // Run tests sequentially to reduce server pressure
+    // Run tests sequentially to reduce external server pressure
     fullyParallel: false,
     workers: 1,
+
+    // Prevent accidental test.only() in CI
+    forbidOnly: !!process.env.CI,
 
     // Retry failed tests twice
     retries: 2,
@@ -22,11 +25,16 @@ export default defineConfig({
         timeout: 15000,
     },
 
+    // Store test results and attachments
+    outputDir: 'test-results',
+
     // Shared browser and application settings
     use: {
 
         // Application URL
-        baseURL: process.env.BASE_URL || 'https://automationexercise.com',
+        baseURL:
+            process.env.BASE_URL ||
+            'https://automationexercise.com',
 
         // Visible browser locally, headless in GitHub Actions
         headless: process.env.CI ? true : false,
@@ -44,10 +52,13 @@ export default defineConfig({
     // HTML and terminal reporting
     reporter: [
         ['list'],
-        ['html', {
-            outputFolder: 'playwright-report',
-            open: 'never',
-        }],
+        [
+            'html',
+            {
+                outputFolder: 'playwright-report',
+                open: 'never',
+            }
+        ],
     ],
 
     // Browser and API test projects
