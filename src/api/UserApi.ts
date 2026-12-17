@@ -3,6 +3,7 @@ import type { APIResponse } from '@playwright/test';
 import { ApiClient } from './ApiClient';
 
 export class UserApi {
+
     constructor(private readonly apiClient: ApiClient) {}
 
     /**
@@ -12,6 +13,7 @@ export class UserApi {
         email: string,
         password: string
     ): Promise<APIResponse> {
+
         return this.apiClient.post('verifyLogin', {
             email,
             password,
@@ -24,6 +26,7 @@ export class UserApi {
     async createAccount(
         accountData: Record<string, string>
     ): Promise<APIResponse> {
+
         return this.apiClient.post('createAccount', accountData);
     }
 
@@ -34,6 +37,7 @@ export class UserApi {
         email: string,
         password: string
     ): Promise<APIResponse> {
+
         return this.apiClient.delete('deleteAccount', {
             email,
             password,
@@ -46,6 +50,7 @@ export class UserApi {
     async updateAccount(
         accountData: Record<string, string>
     ): Promise<APIResponse> {
+
         return this.apiClient.put('updateAccount', accountData);
     }
 
@@ -55,7 +60,14 @@ export class UserApi {
     async getUserDetailByEmail(
         email: string
     ): Promise<APIResponse> {
-        const endpoint = `getUserDetailByEmail?email=${encodeURIComponent(email)}`;
+
+        const params = new URLSearchParams({
+            email
+        });
+
+        const endpoint = `getUserDetailByEmail?${params.toString()}`;
+
+        console.log('User details API endpoint:', endpoint);
 
         return this.apiClient.get(endpoint);
     }
