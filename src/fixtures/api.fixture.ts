@@ -32,16 +32,48 @@ export const test = base.extend<ApiFixtures, ApiWorkerFixtures>({
                 const response = await apiClient.get('productsList');
 
                 try {
-                    if (response.status() !== 200) {
+                    const status = response.status();
+
+                    if (status !== 200) {
+                        const responseBody = await response.text();
+                        const responseHeaders = response.headers();
+
+                        console.error(
+                            'API preflight diagnostic information:'
+                        );
+                        console.error('HTTP status:', status);
+                        console.error(
+                            'Server:',
+                            responseHeaders['server'] ?? 'Not provided'
+                        );
+                        console.error(
+                            'Content-Type:',
+                            responseHeaders['content-type'] ?? 'Not provided'
+                        );
+                        console.error(
+                            'CF-Ray:',
+                            responseHeaders['cf-ray'] ?? 'Not provided'
+                        );
+                        console.error(
+                            'Response body:',
+                            responseBody.substring(0, 1500)
+                        );
+
                         throw new Error(
                             `API preflight failed. Expected HTTP 200, ` +
-                            `received HTTP ${response.status()}.`
+                            `received HTTP ${status}.`
                         );
                     }
 
                     const body = await response.json();
 
                     if (body.responseCode !== 200) {
+                        console.error(
+                            'API preflight returned an unexpected responseCode:',
+                            body.responseCode
+                        );
+                        console.error('Response body:', body);
+
                         throw new Error(
                             `API preflight failed. Expected responseCode 200, ` +
                             `received ${body.responseCode}.`

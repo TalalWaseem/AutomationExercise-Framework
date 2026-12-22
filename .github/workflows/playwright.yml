@@ -35,6 +35,26 @@ jobs:
       - name: TypeScript typecheck
         run: npm run typecheck
 
+      # Diagnostic check for GitHub Actions API access.
+      - name: Check AutomationExercise API availability
+        run: |
+          echo "========================================"
+          echo "Checking AutomationExercise products API"
+          echo "========================================"
+
+          curl -i --max-time 30 \
+            https://automationexercise.com/api/productsList \
+            || true
+
+          echo ""
+          echo "========================================"
+          echo "Checking AutomationExercise brands API"
+          echo "========================================"
+
+          curl -i --max-time 30 \
+            https://automationexercise.com/api/brandsList \
+            || true
+
       - name: Run Playwright tests
         run: npx playwright test
 
