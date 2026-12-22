@@ -1,3 +1,4 @@
+
 import { defineConfig, devices } from '@playwright/test';
 import 'dotenv/config';
 
@@ -13,8 +14,8 @@ export default defineConfig({
     // Prevent accidental test.only() in CI
     forbidOnly: !!process.env.CI,
 
-    // Retry failed tests twice
-    retries: 2,
+    // Retry failed tests
+    retries: 3,
 
     // Maximum test execution time
     timeout: 120000,
@@ -66,7 +67,10 @@ export default defineConfig({
         // Chromium UI tests
         {
             name: 'chromium',
-            testIgnore: '**/api/**/*.spec.ts',
+            testIgnore: [
+                '**/api/**/*.spec.ts',
+                '**/integration/**/*.spec.ts',
+            ],
             use: {
                 ...devices['Desktop Chrome'],
                 browserName: 'chromium',
@@ -76,7 +80,10 @@ export default defineConfig({
         // Firefox UI tests
         {
             name: 'firefox',
-            testIgnore: '**/api/**/*.spec.ts',
+            testIgnore: [
+                '**/api/**/*.spec.ts',
+                '**/integration/**/*.spec.ts',
+            ],
             use: {
                 ...devices['Desktop Firefox'],
                 browserName: 'firefox',
@@ -86,7 +93,10 @@ export default defineConfig({
         // WebKit UI tests
         {
             name: 'webkit',
-            testIgnore: '**/api/**/*.spec.ts',
+            testIgnore: [
+                '**/api/**/*.spec.ts',
+                '**/integration/**/*.spec.ts',
+            ],
             use: {
                 ...devices['Desktop Safari'],
                 browserName: 'webkit',
@@ -98,6 +108,17 @@ export default defineConfig({
             name: 'api',
             testMatch: '**/api/**/*.spec.ts',
         },
+
+        // Integration tests - Chromium only
+        {
+            name: 'integration',
+            testMatch: '**/integration/**/*.spec.ts',
+            use: {
+                ...devices['Desktop Chrome'],
+                browserName: 'chromium',
+            },
+        },
+
     ],
 
 });

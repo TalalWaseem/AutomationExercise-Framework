@@ -6,7 +6,7 @@ import { ProductApi } from '../api/ProductApi';
 import { BrandApi } from '../api/BrandApi';
 import { UserApi } from '../api/UserApi';
 
-// Define API fixtures.
+// Test-scoped API fixtures.
 type ApiFixtures = {
     apiClient: ApiClient;
     productApi: ProductApi;
@@ -14,7 +14,66 @@ type ApiFixtures = {
     userApi: UserApi;
 };
 
-export const test = base.extend<ApiFixtures>({
+// Worker-scoped fixtures.
+type ApiWorkerFixtures = {
+    apiAvailability: void;
+};
+
+export const test = base.extend<ApiFixtures, ApiWorkerFixtures>({
+
+    // Check API availability once per worker.
+    apiAvailability: [
+        async ({}, use) => {
+            const apiClient = await ApiClient.create();
+
+            try {
+                console.log('Checking API server availability...');
+
+                const response = await apiClient.get('productsList');
+
+                try {
+                    if (response.status() !== 200) {
+                        throw new Error(
+                            `API preflight failed. Expected HTTP 200, ` +
+                            `received HTTP ${response.status()}.`
+                        );
+                    }
+
+                    const body = await response.json();
+
+                    if (body.responseCode !== 200) {
+                        throw new Error(
+                            `API preflight failed. Expected responseCode 200, ` +
+                            `received ${body.responseCode}.`
+                        );
+                    }
+
+                    console.log(
+                        'API availability check passed. HTTP status: 200.'
+                    );
+
+                } finally {
+                    await response.dispose();
+                }
+
+                await use();
+
+            } catch (error) {
+                console.error(
+                    'API availability check failed. API tests cannot safely proceed.'
+                );
+
+                throw error;
+
+            } finally {
+                await apiClient.dispose();
+            }
+        },
+        {
+            scope: 'worker',
+            auto: true,
+        },
+    ],
 
     // Create and dispose the API client for each test.
     apiClient: async ({}, use) => {
