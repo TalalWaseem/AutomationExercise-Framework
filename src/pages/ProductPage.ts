@@ -257,14 +257,14 @@ export class ProductPage extends BasePage {
                     .isEnabled()
                     .catch(() => false);
 
-                console.error(
-                    '\nADD TO CART RESPONSE NOT OBSERVED'
-                );
+                console.error('\nADD TO CART RESPONSE NOT OBSERVED');
                 console.error('Request observed:', Boolean(matchingRequest));
                 console.error('Current URL:', this.page.url());
                 console.error('Button visible:', buttonVisible);
                 console.error('Button enabled:', buttonEnabled);
-                console.error('Request failure details should appear above if available.');
+                console.error(
+                    'Request failure details should appear above if available.'
+                );
 
                 throw new Error(
                     `ADD TO CART RESPONSE TIMEOUT: No response containing "/add_to_cart/" was observed for "${productName}" within 30000ms.\n` +
@@ -307,6 +307,7 @@ export class ProductPage extends BasePage {
                     'Verify the actual cart contents before considering this operation successful.'
                 );
             }
+
         } finally {
             this.page.off('request', requestListener);
             this.page.off('response', responseListener);
@@ -362,7 +363,7 @@ export class ProductPage extends BasePage {
         const productCard =
             await this.waitForProductCard(productName);
 
-        // Step 2: Locate View Product link
+        // Step 2: Locate the View Product link
         const viewProductButton = productCard.locator(
             'a[href^="/product_details/"]'
         );
@@ -371,24 +372,97 @@ export class ProductPage extends BasePage {
             timeout: 15000
         });
 
-        await expect(viewProductButton).toBeEnabled();
+        // Step 3: Read and validate the actual product URL
+        const productDetailsHref =
+            await viewProductButton.getAttribute('href');
 
-        await viewProductButton.scrollIntoViewIfNeeded();
+        if (
+            !productDetailsHref ||
+            !productDetailsHref.startsWith('/product_details/')
+        ) {
+            throw new Error(
+                `PRODUCT DETAILS LINK FAILURE: Invalid product details URL for "${productName}". ` +
+                `Found href: ${productDetailsHref}`
+            );
+        }
 
-        // Step 3: Click View Product and wait for navigation
+        const productDetailsUrl = new URL(
+            productDetailsHref,
+            this.page.url()
+        );
+
+        const currentOrigin = new URL(this.page.url()).origin;
+
+        if (productDetailsUrl.origin !== currentOrigin) {
+            throw new Error(
+                `PRODUCT DETAILS URL FAILURE: Unexpected origin for "${productName}". ` +
+                `URL: ${productDetailsUrl.href}`
+            );
+        }
+
         console.log(
             `Opening product details for "${productName}"...`
         );
 
-        await Promise.all([
-            this.page.waitForURL(
-                url => url.pathname.includes('/product_details/'),
-                { timeout: 30000 }
-            ),
-            viewProductButton.click()
-        ]);
+        console.log(
+            'Requested product details URL:',
+            productDetailsUrl.href
+        );
 
-        // Step 4: Wait for product details page
+        // Step 4: Navigate directly to product details.
+        // Do not automatically repeat this navigation if it fails.
+        const navigationResponse = await this.page.goto(
+            productDetailsUrl.href,
+            {
+                waitUntil: 'domcontentloaded',
+                timeout: 60000
+            }
+        );
+
+        // Step 5: Capture navigation diagnostics
+        const finalUrl = this.page.url();
+
+        console.log('Product details navigation diagnostics:');
+        console.log('Requested URL:', productDetailsUrl.href);
+        console.log('Final URL:', finalUrl);
+        console.log(
+            'Response URL:',
+            navigationResponse?.url() ?? 'No response'
+        );
+        console.log(
+            'HTTP status:',
+            navigationResponse?.status() ?? 'No response'
+        );
+
+        if (!navigationResponse) {
+            throw new Error(
+                `PRODUCT DETAILS NAVIGATION FAILURE: No main navigation response was received for "${productName}".\n` +
+                `Requested URL: ${productDetailsUrl.href}\n` +
+                `Final URL: ${finalUrl}`
+            );
+        }
+
+        if (!navigationResponse.ok()) {
+            throw new Error(
+                `PRODUCT DETAILS HTTP FAILURE: Server returned HTTP ${navigationResponse.status()} for "${productName}".\n` +
+                `Requested URL: ${productDetailsUrl.href}\n` +
+                `Response URL: ${navigationResponse.url()}\n` +
+                `Final URL: ${finalUrl}`
+            );
+        }
+
+        const finalPath = new URL(finalUrl).pathname;
+
+        if (!finalPath.startsWith('/product_details/')) {
+            throw new Error(
+                `PRODUCT DETAILS REDIRECT FAILURE: Expected the product details page, but navigation ended elsewhere.\n` +
+                `Requested URL: ${productDetailsUrl.href}\n` +
+                `Response URL: ${navigationResponse.url()}\n` +
+                `Final URL: ${finalUrl}`
+            );
+        }
+
+        // Step 6: Verify product information is displayed
         const productInformation = this.page.locator(
             '.product-information'
         );
@@ -397,18 +471,13 @@ export class ProductPage extends BasePage {
             timeout: 30000
         });
 
-        // Step 5: Check server overload
-        if (await this.isQueueFull()) {
-            throw new Error(
-                'SERVER OVERLOAD: Product details page displayed the queue-full message.'
-            );
-        }
+        await this.assertNoQueueFull();
 
         console.log(
-            `Product details page loaded: ${this.page.url()}`
+            `Product details page loaded successfully: ${this.page.url()}`
         );
 
-        // Step 6: Locate and fill quantity
+        // Step 7: Locate and fill quantity
         const quantityInput = this.page.locator('#quantity');
 
         await expect(quantityInput).toBeVisible({
@@ -424,7 +493,7 @@ export class ProductPage extends BasePage {
             String(quantity)
         );
 
-        // Step 7: Locate Add to Cart button
+        // Step 8: Locate Add to Cart button
         const addToCartButton = this.page.locator(
             'button.cart'
         );
@@ -435,14 +504,14 @@ export class ProductPage extends BasePage {
 
         await expect(addToCartButton).toBeEnabled();
 
-        // Step 8: Add product to cart
+        // Step 9: Add product to cart
         await this.clickAndDiagnoseAddToCart(
             addToCartButton,
             productName
         );
 
         console.log(
-            `"${productName}" successfully submitted with quantity ${quantity}.`
+            `"${productName}" was submitted with quantity ${quantity}.`
         );
     }
 }

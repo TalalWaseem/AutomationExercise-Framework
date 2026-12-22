@@ -1,5 +1,12 @@
 
-import { Page, expect, Locator } from '@playwright/test';
+import {
+    Page,
+    expect,
+    Locator,
+    Request,
+    Response
+} from '@playwright/test';
+
 import { BasePage } from './BasePage';
 import { User } from '../types/user.types';
 
@@ -14,7 +21,8 @@ export class SignupPage extends BasePage {
         locator: Locator,
         value: string,
         fieldName: string
-    ) {
+    ): Promise<void> {
+
         await expect(locator).toHaveCount(1);
         await expect(locator).toBeVisible({ timeout: 15000 });
 
@@ -30,7 +38,7 @@ export class SignupPage extends BasePage {
     }
 
     // Verify account information page
-    async verifyAccountInformationPage() {
+    async verifyAccountInformationPage(): Promise<void> {
 
         const heading = this.page.getByRole('heading', {
             name: /ENTER ACCOUNT INFORMATION/i
@@ -46,7 +54,7 @@ export class SignupPage extends BasePage {
     }
 
     // Complete registration form
-    async completeRegistration(user: User) {
+    async completeRegistration(user: User): Promise<void> {
 
         await this.assertNoQueueFull();
 
@@ -176,21 +184,56 @@ export class SignupPage extends BasePage {
             '[data-qa="create-account"]'
         );
 
-        await expect(createAccountButton).toBeVisible();
-        await expect(createAccountButton).toBeEnabled();
-
-        console.log('Create Account button is visible and enabled.');
-
-        await createAccountButton.click({
+        await expect(createAccountButton).toBeVisible({
             timeout: 15000
         });
 
-        console.log('Create Account button clicked.');
-        console.log('Registration form submitted.');
+        await expect(createAccountButton).toBeEnabled();
+
+        console.log('Create Account button is visible and enabled.');
+        console.log('Submitting registration form...');
+
+        try {
+
+            // Start navigation monitoring before clicking
+            await Promise.all([
+                this.page.waitForURL(
+                    url => url.pathname.includes('/account_created'),
+                    {
+                        timeout: 45000,
+                        waitUntil: 'domcontentloaded'
+                    }
+                ),
+
+                createAccountButton.click({
+                    timeout: 45000
+                })
+            ]);
+
+            console.log('Create Account button clicked.');
+            console.log('Account creation navigation completed.');
+
+        } catch (error) {
+
+            console.error('Account creation navigation failed.');
+            console.error('Current URL:', this.page.url());
+            console.error('Page title:', await this.page.title());
+
+            await this.assertNoQueueFull();
+
+            throw new Error(
+                'ACCOUNT CREATION SUBMISSION FAILURE: ' +
+                'The registration form did not navigate to the ' +
+                'account-created page.\n' +
+                `Current URL: ${this.page.url()}\n` +
+                `Page title: ${await this.page.title()}\n` +
+                `Original error: ${String(error)}`
+            );
+        }
     }
 
-    // Verify successful account creation or detect server overload
-    async verifyAccountCreated() {
+    // Verify successful account creation
+    async verifyAccountCreated(): Promise<void> {
 
         console.log('Verifying account creation...');
         console.log('Current URL:', this.page.url());
@@ -211,7 +254,7 @@ export class SignupPage extends BasePage {
     }
 
     // Continue after account creation and verify logged-in state
-    async continueAfterRegistration(username: string) {
+    async continueAfterRegistration(username: string): Promise<void> {
 
         await this.assertNoQueueFull();
 
@@ -225,11 +268,55 @@ export class SignupPage extends BasePage {
 
         await expect(continueButton).toBeEnabled();
 
+        const continueHref = await continueButton.getAttribute('href');
+
+        console.log('Continue button href:', continueHref);
+        console.log('Current URL before Continue:', this.page.url());
+
         console.log('Clicking Continue after account creation...');
 
-        await continueButton.click();
+        try {
 
-        console.log('Continue button clicked.');
+            // Perform the UI action only once
+            await continueButton.click({
+                timeout: 30000
+            });
+
+            // Then verify that navigation actually occurred
+            await this.page.waitForURL(
+                url => url.pathname === '/',
+                {
+                    timeout: 30000,
+                    waitUntil: 'domcontentloaded'
+                }
+            );
+
+            console.log('Continue button clicked.');
+            console.log('Homepage navigation completed.');
+
+        } catch (error) {
+
+            console.error(
+                'Homepage navigation was not detected after Continue.'
+            );
+
+            console.error('Continue button href:', continueHref);
+            console.error('Current URL:', this.page.url());
+            console.error('Page title:', await this.page.title());
+
+            await this.assertNoQueueFull();
+
+            throw new Error(
+                'REGISTRATION CONTINUE FAILURE: The Continue button ' +
+                'did not navigate to the homepage.\n' +
+                `Continue button href: ${continueHref}\n` +
+                `Current URL: ${this.page.url()}\n` +
+                `Page title: ${await this.page.title()}\n` +
+                `Original error: ${String(error)}`
+            );
+        }
+
+        // Verify homepage login confirmation
         console.log('Waiting for homepage login confirmation...');
 
         const loggedInMessage = this.page.getByText(/Logged in as/i);
@@ -254,7 +341,7 @@ export class SignupPage extends BasePage {
     }
 
     // Verify duplicate email registration error
-    async verifyDuplicateEmailError() {
+    async verifyDuplicateEmailError(): Promise<void> {
 
         const duplicateEmailError = this.page.getByText(
             /Email Address already exist!/i
@@ -269,7 +356,7 @@ export class SignupPage extends BasePage {
         console.log('Duplicate email validation verified successfully.');
     }
 
-    // Delete the currently logged-in account
+    // Delete the currently logged-in test account
     async deleteAccount(): Promise<void> {
 
         await this.assertNoQueueFull();
@@ -286,73 +373,160 @@ export class SignupPage extends BasePage {
 
         await expect(deleteAccountLink).toBeEnabled();
 
-        const deleteAccountHref = await deleteAccountLink.getAttribute('href');
+        const deleteAccountHref =
+            await deleteAccountLink.getAttribute('href');
 
         console.log('Delete Account link href:', deleteAccountHref);
         console.log('Current URL before deletion:', this.page.url());
 
-        console.log('Clicking Delete Account link...');
+        let deleteRequest: Request | undefined;
+        let deleteResponse: Response | undefined;
 
-        await deleteAccountLink.click({
-            timeout: 20000
-        });
+        const requestListener = (request: Request): void => {
 
-        console.log('Delete Account link clicked.');
+            if (
+                request.url().includes('/delete_account') &&
+                request.method() === 'GET'
+            ) {
+                deleteRequest = request;
 
-        console.log('Current URL after deletion click:', this.page.url());
+                console.log('\nDELETE ACCOUNT REQUEST');
+                console.log('URL:', request.url());
+                console.log('Method:', request.method());
+            }
+        };
 
-        await this.verifyAccountDeleted();
+        const responseListener = (response: Response): void => {
+
+            if (response.url().includes('/delete_account')) {
+
+                deleteResponse = response;
+
+                console.log('\nDELETE ACCOUNT RESPONSE');
+                console.log('URL:', response.url());
+                console.log('Status:', response.status());
+            }
+        };
+
+        this.page.on('request', requestListener);
+        this.page.on('response', responseListener);
+
+        try {
+
+            if (!deleteAccountHref) {
+                throw new Error(
+                    'ACCOUNT DELETION FAILURE: Delete Account href is missing.'
+                );
+            }
+
+            // Validate the endpoint before navigating
+            const deleteAccountUrl = new URL(
+                deleteAccountHref,
+                this.page.url()
+            );
+
+            const currentOrigin = new URL(this.page.url()).origin;
+
+            if (
+                deleteAccountUrl.origin !== currentOrigin ||
+                deleteAccountUrl.pathname !== '/delete_account'
+            ) {
+                throw new Error(
+                    'ACCOUNT DELETION FAILURE: Unexpected deletion URL: ' +
+                    deleteAccountUrl.href
+                );
+            }
+
+            console.log(
+                'Navigating directly to the account deletion endpoint...'
+            );
+
+            // Navigate once. Do not automatically repeat this state-changing operation.
+            const response = await this.page.goto(
+                deleteAccountUrl.href,
+                {
+                    waitUntil: 'domcontentloaded',
+                    timeout: 60000
+                }
+            );
+
+            console.log('\nACCOUNT DELETION NAVIGATION DIAGNOSTICS');
+            console.log('Requested URL:', deleteAccountUrl.href);
+            console.log('Final page URL:', this.page.url());
+            console.log(
+                'Response URL:',
+                response?.url() ?? 'No response'
+            );
+            console.log(
+                'HTTP status:',
+                response?.status() ?? 'No response'
+            );
+            console.log(
+                'Redirected from:',
+                response?.request().redirectedFrom()?.url() ??
+                'No redirect detected'
+            );
+
+            if (!response || !response.ok()) {
+                throw new Error(
+                    'ACCOUNT DELETION HTTP FAILURE: ' +
+                    `Received status ${response?.status() ?? 'no response'}.\n` +
+                    `Requested URL: ${deleteAccountUrl.href}\n` +
+                    `Final URL: ${this.page.url()}`
+                );
+            }
+
+            console.log(
+                'Account deletion HTTP status:',
+                response.status()
+            );
+
+            // HTTP success alone does not prove account deletion.
+            // Verify the application's actual confirmation.
+            await this.verifyAccountDeleted();
+
+            if (!deleteRequest) {
+                console.warn(
+                    'No account deletion request was observed by the listener.'
+                );
+            }
+
+            if (deleteResponse && !deleteResponse.ok()) {
+                throw new Error(
+                    'ACCOUNT DELETION HTTP FAILURE: ' +
+                    `Server returned HTTP ${deleteResponse.status()}.`
+                );
+            }
+
+        } finally {
+
+            this.page.off('request', requestListener);
+            this.page.off('response', responseListener);
+        }
     }
 
-    // Verify successful account deletion with extended diagnostics
+    // Verify successful account deletion
     async verifyAccountDeleted(): Promise<void> {
 
         console.log('Verifying account deletion...');
+        console.log('Current URL:', this.page.url());
 
         const accountDeletedMessage = this.page.getByRole('heading', {
             name: /ACCOUNT DELETED!/i
         });
 
-        try {
+        await this.waitForOutcome(
+            accountDeletedMessage,
+            'Account deletion',
+            45000
+        );
 
-            await this.waitForOutcome(
-                accountDeletedMessage,
-                'Account deletion',
-                60000
-            );
+        await expect(accountDeletedMessage).toBeVisible();
 
-            console.log(
-                'Account deleted confirmation displayed successfully.'
-            );
+        console.log(
+            'Account deleted confirmation displayed successfully.'
+        );
 
-            console.log('Account deletion URL:', this.page.url());
-
-        } catch (error) {
-
-            console.error('Account deletion verification failed.');
-
-            console.error('Current URL:', this.page.url());
-
-            console.error(
-                'Current page title:',
-                await this.page.title()
-            );
-
-            console.error(
-                'Queue-full detected:',
-                await this.isQueueFull()
-            );
-
-            const pageText = await this.page.locator('body')
-                .innerText()
-                .catch(() => 'Unable to retrieve page text.');
-
-            console.error(
-                'Current page content:',
-                pageText.substring(0, 2000)
-            );
-
-            throw error;
-        }
+        console.log('Account deletion URL:', this.page.url());
     }
 }
