@@ -13,6 +13,7 @@ test('TC-03: Verify valid and invalid login credentials', async ({
     const user = createUser();
 
     let serverOverloaded = false;
+    let serverOverloadMessage = '';
     let accountCreated = false;
     let cleanupErrorToThrow: unknown;
 
@@ -106,10 +107,13 @@ test('TC-03: Verify valid and invalid login credentials', async ({
         if (message.includes('SERVER OVERLOAD')) {
 
             serverOverloaded = true;
+            serverOverloadMessage = message;
 
-            console.warn(
+            console.error(
                 'TC-03 interrupted because AutomationExercise is overloaded.'
             );
+
+            console.error('Infrastructure error:', message);
 
         } else {
 
@@ -149,6 +153,8 @@ test('TC-03: Verify valid and invalid login credentials', async ({
                 if (await loginPage.isQueueFull()) {
 
                     serverOverloaded = true;
+                    serverOverloadMessage =
+                        'SERVER OVERLOAD: Queue-full message detected during cleanup.';
 
                     console.warn(
                         'Cleanup skipped because the website is overloaded.'
@@ -186,6 +192,7 @@ test('TC-03: Verify valid and invalid login credentials', async ({
                 if (cleanupMessage.includes('SERVER OVERLOAD')) {
 
                     serverOverloaded = true;
+                    serverOverloadMessage = cleanupMessage;
 
                     console.warn(
                         'Cleanup interrupted because AutomationExercise is overloaded.'
@@ -232,12 +239,13 @@ test('TC-03: Verify valid and invalid login credentials', async ({
 
     }
 
-    // STEP 12: Report server overload
+    // STEP 12: Report infrastructure failure
     if (serverOverloaded) {
 
-        test.skip(
-            true,
-            'Server overload prevented complete login test execution.'
+        throw new Error(
+            'INFRASTRUCTURE FAILURE: TC-03 could not complete because ' +
+            'AutomationExercise was overloaded.\n' +
+            `Details: ${serverOverloadMessage}`
         );
 
     }
